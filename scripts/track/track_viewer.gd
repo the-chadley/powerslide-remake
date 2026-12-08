@@ -386,7 +386,10 @@ func _build_grid() -> void:
 	var names: Array[String] = []
 	for d in car_drivers:
 		names.append(d.capitalize())
-	modern_hud.setup(player, race, lap_track, names)
+	var me := _player_index if player else -1
+	modern_hud.setup(player, race, lap_track, names,
+		car_folders[me] if me >= 0 and me < car_folders.size() else "",
+		car_drivers[me] if me >= 0 and me < car_drivers.size() else "")
 	if _autopilot:
 		_give_player_to_ai()
 	if _drive_seconds > 0.0:
