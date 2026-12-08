@@ -96,7 +96,7 @@ func _run() -> void:
 	root.add_child(om)
 	om.open()
 	await _frames()
-	_check(om._tab == 0 and om._rows.size() == 5, "opens on the Game tab")
+	_check(om._tab == 0 and om._rows.size() == 6, "opens on the Game tab")
 	await _tap(JOY_BUTTON_RIGHT_SHOULDER)
 	await _tap(JOY_BUTTON_RIGHT_SHOULDER)
 	_check(om._tab == 2, "RB moves through the tabs")

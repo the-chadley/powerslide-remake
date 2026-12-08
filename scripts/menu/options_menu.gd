@@ -110,6 +110,9 @@ func _build() -> void:
 			_choice("Original unlocks", ["Off", "On"], func() -> int: return 1 if GameSettings.original_unlocks else 0,
 				func(i: int) -> void: GameSettings.original_unlocks = i == 1,
 				"On: start with three tracks, four cars and Novice, and win championships to open the rest, as the original did.")
+			_choice("Intro videos", ["On", "Off"], func() -> int: return 0 if GameSettings.intro_videos else 1,
+				func(i: int) -> void: GameSettings.intro_videos = i == 0,
+				"The Ratbag logo and the Powerslide intro at start-up. Any key skips them.")
 		1:
 			_choice("Window", GameSettings.WINDOW_MODES, func() -> int: return GameSettings.window_mode,
 				func(i: int) -> void:

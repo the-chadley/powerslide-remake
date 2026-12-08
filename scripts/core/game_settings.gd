@@ -5,7 +5,9 @@ extends RefCounted
 ## every scene reads the same values; load() runs once, on first use.
 ##
 ## Sections and keys:
-##   [game]     player_name, transmission, camera, pause_on_focus_loss, original_unlocks
+##   [game]     player_name, transmission, camera, pause_on_focus_loss, original_unlocks,
+##              intro_videos
+##   [video]    ffmpeg (optional path to ffmpeg, for the original's videos)
 ##   [display]  window_mode, window_size, vsync, msaa
 ##   [sound]    master, music, effects (0-10, as the original's sliders),
 ##              race_music, music_choice
@@ -66,6 +68,9 @@ static var camera := 2                # RaceCamera.View, default Chase
 static var pause_on_focus_loss := true
 ## The original's locked tracks, cars and difficulties (scripts/core/unlocks.gd).
 static var original_unlocks := false
+static var intro_videos := true
+## FFmpeg, if it isn't on PATH or from winget (for the original's videos).
+static var ffmpeg_path := ""
 ## Multiplayer: the last address joined, and your car and driver there.
 static var net_address := ""
 static var net_car := "feral max"
@@ -96,6 +101,8 @@ static func ensure_loaded() -> void:
 	camera = _cfg.get_value("game", "camera", camera)
 	pause_on_focus_loss = _cfg.get_value("game", "pause_on_focus_loss", pause_on_focus_loss)
 	original_unlocks = _cfg.get_value("game", "original_unlocks", original_unlocks)
+	intro_videos = _cfg.get_value("game", "intro_videos", intro_videos)
+	ffmpeg_path = _cfg.get_value("video", "ffmpeg", ffmpeg_path)
 	net_address = _cfg.get_value("net", "address", net_address)
 	net_car = _cfg.get_value("net", "car", net_car)
 	net_driver = _cfg.get_value("net", "driver", net_driver)
@@ -123,6 +130,9 @@ static func save() -> void:
 	_cfg.set_value("game", "camera", camera)
 	_cfg.set_value("game", "pause_on_focus_loss", pause_on_focus_loss)
 	_cfg.set_value("game", "original_unlocks", original_unlocks)
+	_cfg.set_value("game", "intro_videos", intro_videos)
+	if ffmpeg_path != "":
+		_cfg.set_value("video", "ffmpeg", ffmpeg_path)
 	_cfg.set_value("net", "address", net_address)
 	_cfg.set_value("net", "car", net_car)
 	_cfg.set_value("net", "driver", net_driver)
@@ -175,6 +185,7 @@ static func reset_to_defaults(controls_only := false) -> void:
 	camera = 2
 	pause_on_focus_loss = true
 	original_unlocks = false
+	intro_videos = true
 	window_mode = 0
 	window_size = Vector2i(1600, 900)
 	vsync = true

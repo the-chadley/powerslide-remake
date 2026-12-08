@@ -51,6 +51,8 @@ var points := {}
 var history: Array = []
 ## Award ids won in this championship (after the last race).
 var awards: Array = []
+## The trophy and award videos have been shown for this finish.
+var videos_shown := false
 ## Hot laps beaten during it: award ids, kept for the end.
 var hot_laps: Array = []
 
@@ -167,17 +169,22 @@ static func hot_lap_award(game: GameData, section: String, best_lap: float) -> i
 	return HOT_TIME + ti if ti >= 0 else -1
 
 
+## Which fruit (index into FRUIT) an award id is.
+static func fruit_of(id: int) -> int:
+	if id >= LAST_EVERY:
+		return 11
+	if id >= HOT_TIME:
+		return 10
+	if id >= INSANE_CAR:
+		return 9
+	if id >= EXPERT_CAR:
+		return 8
+	return id
+
+
 ## "You have been awarded an apple for winning the Novice Championship".
 static func award_text(game: GameData, id: int, car_title := "", track_title := "") -> String:
-	var k := id
-	if id >= LAST_EVERY:
-		k = 11
-	elif id >= HOT_TIME:
-		k = 10
-	elif id >= INSANE_CAR:
-		k = 9
-	elif id >= EXPERT_CAR:
-		k = 8
+	var k := fruit_of(id)
 	var reason: String = REASONS[k]
 	if k == 8 or k == 9:
 		reason = reason % car_title
@@ -190,7 +197,8 @@ static func award_text(game: GameData, id: int, car_title := "", track_title := 
 
 func to_dict() -> Dictionary:
 	return {"difficulty": difficulty, "car_name": car_name, "car_folder": car_folder, "driver": driver,
-		"tracks": tracks, "races_done": races_done, "points": points, "history": history, "awards": awards, "hot_laps": hot_laps}
+		"tracks": tracks, "races_done": races_done, "points": points, "history": history, "awards": awards, "hot_laps": hot_laps,
+		"videos_shown": videos_shown}
 
 
 static func from_dict(d: Dictionary) -> Championship:
@@ -207,6 +215,7 @@ static func from_dict(d: Dictionary) -> Championship:
 	c.history = d.history
 	c.awards = d.get("awards", [])
 	c.hot_laps = d.get("hot_laps", [])
+	c.videos_shown = d.get("videos_shown", false)
 	return c
 
 

@@ -26,6 +26,9 @@ extends Control
 ## --menu-go picks the selected card on that step (on the driver step that
 ## starts the race, where --screenshot etc. then apply as usual).
 
+## The start-up videos have been shown this launch.
+static var _intro_played := false
+
 enum Step { TITLE, MODE, DIFFICULTY, TRACK, CAR, DRIVER, CHAMP }
 const STEP_TITLES := ["", "Mode", "Difficulty", "Track", "Car", "Driver", "Championship"]
 const RACE_SCENE := "res://scenes/track_viewer.tscn"
@@ -145,7 +148,6 @@ func _ready() -> void:
 		mp3.loop = true
 		_music.stream = mp3
 		_music.volume_db = linear_to_db(0.6)
-		_music.play()
 	_menu_input = MenuInput.new()
 	_menu_input.command.connect(_on_command)
 	add_child(_menu_input)
@@ -166,6 +168,44 @@ func _ready() -> void:
 	_restore()
 	grab_focus()
 	_debug_args()
+	var clips := _videos_due()
+	if clips.is_empty():
+		_start_music()
+		Fmv.prepare_all()
+	else:
+		_menu_input.enabled = false
+		var player := FmvPlayer.play(self, clips)
+		player.finished.connect(func() -> void:
+			_menu_input.enabled = not (_options.visible or _net_menu.visible)
+			_start_music()
+			Fmv.prepare_all())
+
+
+func _start_music() -> void:
+	if _music.stream and not _music.playing:
+		_music.play()
+
+
+## The original's videos to play now: at start-up the Ratbag logo and the
+## intro (once per launch, if Options allows), and when a championship has
+## just finished, the cup for winning it and a clip per award.
+func _videos_due() -> Array:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--menu"):
+			return []
+	if RaceConfig.menu_state.is_empty():
+		if _intro_played or not GameSettings.intro_videos:
+			return []
+		_intro_played = true
+		return ["ratbag", "intro"]
+	if _champ and _champ.is_finished() and not _champ.videos_shown:
+		_champ.videos_shown = true
+		_champ.store()
+		var clips: Array = ["cup"] if _champ.player_place() == 1 else []
+		for a: int in _champ.awards:
+			clips.append(Fmv.award_clip(a))
+		return clips
+	return []
 
 
 func _debug_args() -> void:
