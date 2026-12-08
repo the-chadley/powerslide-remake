@@ -36,6 +36,10 @@ var _pickup := false
 var _message_colour := Color.WHITE
 
 var _messages: Array[String] = []
+## Race time each message appeared; they show for MESSAGE_SECONDS, then fade.
+var _message_at: Array[float] = []
+const MESSAGE_SECONDS := 4.0
+const MESSAGE_FADE := 1.0
 var _messages_seen := 0
 
 
@@ -116,6 +120,7 @@ func setup(game: GameData, driver: String, icon_drivers: Array[String], track_se
 	if col.size() == 3:
 		_message_colour = Color8(int(col[0]), int(col[1]), int(col[2]))
 	_messages.clear()
+	_message_at.clear()
 	_messages_seen = 0
 
 
@@ -123,6 +128,7 @@ func set_race(vehicle: PhysicsVehicle, race: RaceProgress) -> void:
 	_vehicle = vehicle
 	_race = race
 	_messages.clear()
+	_message_at.clear()
 	_messages_seen = 0
 
 
@@ -134,8 +140,12 @@ func _process(_delta: float) -> void:
 	if _race and _race.messages.size() > _messages_seen:
 		for i in range(_messages_seen, _race.messages.size()):
 			_messages.push_front(_race.messages[i])
+			_message_at.push_front(_race.race_time)
 		_messages_seen = _race.messages.size()
-		_messages.resize(mini(_messages.size(), 5))
+	# Lap times come up briefly, as in modern racers, rather than staying.
+	while not _messages.is_empty() and _race and _race.race_time - _message_at[-1] > MESSAGE_SECONDS + MESSAGE_FADE:
+		_messages.pop_back()
+		_message_at.pop_back()
 	queue_redraw()
 
 
@@ -156,9 +166,11 @@ func _draw() -> void:
 	# Newest on top. The original puts these top left, where this build has
 	# its track and car menu, so they sit top centre.
 	for i in _messages.size():
+		var age := _race.race_time - _message_at[i] if _race else 0.0
+		var a := clampf((MESSAGE_SECONDS + MESSAGE_FADE - age) / MESSAGE_FADE, 0.0, 1.0)
 		var at := Vector2(0, vh * 0.2 + (fs + 4) * i)
-		draw_string_outline(font, at, _messages[i], HORIZONTAL_ALIGNMENT_CENTER, vw, fs, 4, Color.BLACK)
-		draw_string(font, at, _messages[i], HORIZONTAL_ALIGNMENT_CENTER, vw, fs, _message_colour)
+		draw_string_outline(font, at, _messages[i], HORIZONTAL_ALIGNMENT_CENTER, vw, fs, 4, Color(0, 0, 0, a))
+		draw_string(font, at, _messages[i], HORIZONTAL_ALIGNMENT_CENTER, vw, fs, Color(_message_colour, a))
 
 
 func _draw_dash(vw: float, vh: float) -> void:
