@@ -670,6 +670,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				hud_mode = (hud_mode + 1) % HUD_MODES.size()
 				_recovery_note = HUD_MODES[hud_mode]
 				_recovery_note_until = Time.get_ticks_msec() + 1200
+			KEY_F2:
+				modern_hud.glass = not modern_hud.glass
+				_recovery_note = "HUD: see-through" if modern_hud.glass else "HUD: solid"
+				_recovery_note_until = Time.get_ticks_msec() + 1200
 			KEY_ENTER, KEY_KP_ENTER:
 				if _finish_handled:
 					_show_results()

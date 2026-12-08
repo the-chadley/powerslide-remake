@@ -36,6 +36,7 @@ const BASE_THEME := {
 	"face_ratio": 0.86,                    # face radius / dial radius
 	"face": Color(0.075, 0.06, 0.05),
 	"face_tex": "",                        # material for the face, tinted by face
+	"face_alpha": 0.6,                     # face opacity in glass mode (light faces keep more)
 	"face_ring": Color(0.74, 0.40, 0.16, 0.6),
 	"decor": "",                           # splatter, swirl
 	"decor_color": Color.WHITE,
@@ -89,6 +90,9 @@ var _wrong_way := 0.0
 var _hint_alpha := 0.0
 var _hint := {}                           # {dir, chevrons, distance}
 var _font: Font
+## See-through instruments, like the floating gauges of modern racers:
+## faces and plates let the track show through. Toggled in the viewer (F2).
+var glass := true
 var _t: Dictionary = BASE_THEME
 var _materials := {}                      # material name -> Texture2D, made once
 
@@ -104,7 +108,7 @@ static func theme_for(car_folder: String, driver: String) -> Dictionary:
 	var o := {}
 	match car_folder.to_lower().rstrip("0123456789").strip_edges():
 		"feral max":
-			o = {"bezel": "chrome", "bevel": 0.45, "face": Color(0.84, 0.84, 0.86), "face_tex": "chrome",
+			o = {"bezel": "chrome", "bevel": 0.45, "face": Color(0.84, 0.84, 0.86), "face_tex": "chrome", "face_alpha": 0.8,
 				"face_ring": Color(0.35, 0.35, 0.38, 0.8), "decor": "splatter", "decor_color": Color(0.78, 0.06, 0.05, 0.8),
 				"tick": Color(0.1, 0.09, 0.09), "red_tick": Color(0.75, 0.05, 0.03), "red_arc": Color(0.8, 0.05, 0.03, 0.9),
 				"numeral": Color(0.1, 0.09, 0.09), "label": Color(0.25, 0.22, 0.22), "needle": Color(0.9, 0.08, 0.05),
@@ -113,12 +117,12 @@ static func theme_for(car_folder: String, driver: String) -> Dictionary:
 				"panel": "chrome", "panel_fill": Color(0.06, 0.05, 0.05, 0.82), "panel_edge": Color(0.85, 0.2, 0.15, 0.5),
 				"accent": Color(0.95, 0.16, 0.1), "text": Color(0.96, 0.95, 0.95), "muted": Color(0.72, 0.7, 0.7)}
 		"mustang":
-			o = {"face": Color(0.55, 0.5, 0.45), "face_tex": "rust", "numeral_shadow": Color(0, 0, 0, 0.7),
+			o = {"face": Color(0.55, 0.5, 0.45), "face_tex": "rust", "face_alpha": 0.75, "numeral_shadow": Color(0, 0, 0, 0.7),
 				"face_ring": Color(0.1, 0.05, 0.02, 0.8), "label": Color(0.93, 0.86, 0.72),
 				"window": Color(0.2, 0.03, 0.02), "needle": Color(0.95, 0.85, 0.6), "rivets": 4}
 		"exotic":
 			var teal := Color(0.18, 0.78, 0.82)
-			o = {"bezel": "chrome", "bevel": 0.55, "face_ratio": 0.9, "face": Color(0.8, 0.82, 0.85), "face_tex": "chrome",
+			o = {"bezel": "chrome", "bevel": 0.55, "face_ratio": 0.9, "face": Color(0.8, 0.82, 0.85), "face_tex": "chrome", "face_alpha": 0.8,
 				"face_ring": Color(0.3, 0.32, 0.36, 0.8), "decor": "swirl", "decor_color": teal,
 				"tick": Color(0.12, 0.13, 0.15), "red_tick": Color(0.75, 0.08, 0.06), "red_arc": Color(0.8, 0.1, 0.08, 0.8),
 				"numeral": Color(0.12, 0.13, 0.15), "label": Color(0.3, 0.32, 0.36), "needle": Color(0.9, 0.12, 0.08),
@@ -139,7 +143,7 @@ static func theme_for(car_folder: String, driver: String) -> Dictionary:
 				"accent": green, "text": Color(0.97, 0.95, 0.92), "muted": Color(0.85, 0.65, 0.62)}
 		"skeeto":
 			var lime := Color(0.8, 0.9, 0.2)
-			o = {"bezel": "chrome", "bevel": 0.45, "face": Color(0.85, 0.85, 0.7), "face_tex": "olive",
+			o = {"bezel": "chrome", "bevel": 0.45, "face": Color(0.85, 0.85, 0.7), "face_tex": "olive", "face_alpha": 0.72,
 				"face_ring": Color(0.1, 0.1, 0.02, 0.8), "tick": Color(0.98, 0.95, 0.6), "red_tick": Color(1.0, 0.35, 0.2),
 				"numeral": Color(0.98, 0.96, 0.82), "numeral_shadow": Color(0, 0, 0, 0.6), "label": Color(0.95, 0.92, 0.7),
 				"needle": Color(1.0, 0.95, 0.3), "hub": Color(0.75, 0.77, 0.8),
@@ -360,10 +364,14 @@ func _draw() -> void:
 func _panel(r: Rect2) -> void:
 	var u := size.y / 1080.0
 	var rim := 7.0 * u
-	draw_texture_rect(_material(_t.panel), r, true, Color(1, 1, 1, 0.95))
+	var frame_alpha := 0.75 if glass else 0.95
+	var fill: Color = _t.panel_fill
+	if glass:
+		fill.a *= 0.55
+	draw_texture_rect(_material(_t.panel), r, true, Color(1, 1, 1, frame_alpha))
 	draw_rect(r, Color(0, 0, 0, 0.55), false, 2.0 * u)
 	var inner := r.grow(-rim)
-	draw_rect(inner, _t.panel_fill)
+	draw_rect(inner, fill)
 	draw_rect(inner, _t.panel_edge, false, 1.5 * u)
 	for c in [r.position, Vector2(r.end.x, r.position.y), Vector2(r.position.x, r.end.y), r.end]:
 		var at: Vector2 = c + (r.get_center() - c).sign() * rim * 0.55
@@ -465,18 +473,26 @@ func _draw_dial(vw: float, vh: float, u: float) -> void:
 	var r := 150.0 * u
 	var c := Vector2(vw - r - 36.0 * u, vh - r - 30.0 * u)
 	# Bezel, with light catching its top left, then the face.
-	_textured_circle(c + Vector2(3, 4) * u, r + 4.0 * u, null, Color(0, 0, 0, 0.5))
-	_textured_circle(c, r, _material(_t.bezel), Color.WHITE)
+	var face := r * float(_t.face_ratio)
+	if glass:
+		# A ring of bezel and its shadow, so the face can be see-through.
+		draw_arc(c + Vector2(3, 4) * u, (r + face) * 0.5 + 2.0 * u, 0.0, TAU, 96, Color(0, 0, 0, 0.4), r - face + 4.0 * u, true)
+		_textured_ring(c, face, r, _material(_t.bezel), Color(1, 1, 1, 0.92))
+	else:
+		_textured_circle(c + Vector2(3, 4) * u, r + 4.0 * u, null, Color(0, 0, 0, 0.5))
+		_textured_circle(c, r, _material(_t.bezel), Color.WHITE)
 	var bevel: float = _t.bevel
 	draw_arc(c, r - 3.0 * u, deg_to_rad(160), deg_to_rad(300), 48, Color(1, 1, 1, bevel), 4.0 * u, true)
 	draw_arc(c, r - 3.0 * u, deg_to_rad(-20), deg_to_rad(120), 48, Color(0, 0, 0, bevel), 4.0 * u, true)
 	draw_arc(c, r - 1.0 * u, 0.0, TAU, 96, Color(0, 0, 0, 0.6), 2.0 * u, true)
-	var face := r * float(_t.face_ratio)
 	draw_arc(c, face + 2.0 * u, deg_to_rad(-20), deg_to_rad(120), 48, Color(1, 1, 1, bevel * 0.8), 3.0 * u, true)
+	var face_col: Color = _t.face
+	if glass:
+		face_col.a = _t.face_alpha
 	if _t.face_tex != "":
-		_textured_circle(c, face, _material(_t.face_tex), _t.face)
+		_textured_circle(c, face, _material(_t.face_tex), face_col)
 	else:
-		draw_circle(c, face, _t.face)
+		draw_circle(c, face, face_col)
 	_draw_decor(c, face, u)
 	draw_arc(c, face, 0.0, TAU, 96, _t.face_ring, 2.0 * u, true)
 	_draw_bezel_rivets(c, r, u)
@@ -561,6 +577,19 @@ func _draw_dial(vw: float, vh: float, u: float) -> void:
 	draw_circle(c, 13.0 * u, hub)
 	draw_circle(c, 9.0 * u, hub.darkened(0.6))
 	draw_circle(c - Vector2(3, 3) * u, 3.0 * u, Color(1, 1, 1, 0.5))
+
+
+## A textured ring between two radii (the bezel around a see-through face).
+func _textured_ring(c: Vector2, inner: float, outer: float, tex: Texture2D, col: Color) -> void:
+	var steps := 64
+	for k in steps:
+		var a0 := Vector2.from_angle(TAU * k / steps)
+		var a1 := Vector2.from_angle(TAU * (k + 1) / steps)
+		var pts := PackedVector2Array([c + a0 * outer, c + a1 * outer, c + a1 * inner, c + a0 * inner])
+		var uvs := PackedVector2Array()
+		for p in pts:
+			uvs.append(Vector2(0.5, 0.5) + (p - c) / (outer * 2.0))
+		draw_polygon(pts, PackedColorArray([col]), uvs, tex)
 
 
 ## Rivets round the bezel, clear of the shift lamps at the top.

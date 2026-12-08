@@ -21,7 +21,7 @@ godot --headless --path . --script res://tests/ai_test.gd      # AI race on ever
 godot --headless --path . --script res://tests/race_test.gd    # full races: laps, positions, results
 ```
 
-Driving: arrow keys steer, accelerate and brake, Space is the handbrake, A/Z change gear (automatic box: Z twice for reverse), R restarts the race, T puts you back on track. V cycles the original's four views (bumper, chase low, chase, chase close). F toggles a free camera (right mouse to look, WASD to move). M turns the music on or off. F1 cycles the HUD: modern, the original dash in every view, or off. Tab shows the track and car menu, which hides itself when the lights go green. After the finish, Enter (controller A) brings up the results straight away.
+Driving: arrow keys steer, accelerate and brake, Space is the handbrake, A/Z change gear (automatic box: Z twice for reverse), R restarts the race, T puts you back on track. V cycles the original's four views (bumper, chase low, chase, chase close). F toggles a free camera (right mouse to look, WASD to move). M turns the music on or off. F1 cycles the HUD: modern, the original dash in every view, or off. F2 switches the modern HUD between see-through (the default) and solid. Tab shows the track and car menu, which hides itself when the lights go green. After the finish, Enter (controller A) brings up the results straight away.
 
 Controller (any XInput/Xbox-layout pad): right trigger accelerates, left trigger brakes, left stick or d-pad steers (analog on the stick), A is the handbrake, X puts you back on track, RB/LB change gear, Y changes view, Back restarts.
 
