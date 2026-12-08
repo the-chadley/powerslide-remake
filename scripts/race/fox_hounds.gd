@@ -23,6 +23,9 @@ var time := 0.0
 var fox_since := 0.0
 ## Each catch: [time, new fox, old fox].
 var catches: Array = []
+## Away from the host in a network game: only the clock runs here; the
+## host decides catches and the winner (from_dict).
+var follower := false
 
 
 func _init(count: int, seconds: float, rng: RandomNumberGenerator) -> void:
@@ -42,6 +45,9 @@ func step(positions: Array[Vector3], dt: float) -> void:
 		return
 	time += dt
 	fox_time[fox] += dt
+	if follower:
+		fox_time[fox] = minf(fox_time[fox], target_seconds - 0.01)
+		return
 	if fox_time[fox] >= target_seconds:
 		winner = fox
 		return
@@ -73,3 +79,18 @@ func standings() -> Array:
 		out.append({"index": i, "seconds": fox_time[i]})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.seconds > b.seconds)
 	return out
+
+
+## For the network: the host's state, and taking it on.
+func to_dict() -> Dictionary:
+	return {"fox": fox, "fox_time": fox_time, "winner": winner, "time": time, "fox_since": fox_since}
+
+
+func from_dict(d: Dictionary) -> void:
+	fox = int(d.get("fox", fox))
+	var t: PackedFloat32Array = d.get("fox_time", fox_time)
+	if t.size() == cars:
+		fox_time = t
+	winner = int(d.get("winner", winner))
+	time = float(d.get("time", time))
+	fox_since = float(d.get("fox_since", fox_since))

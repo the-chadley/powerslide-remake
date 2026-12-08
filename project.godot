@@ -15,6 +15,10 @@ config/description="A faithful remaster of Powerslide (1998). Loads assets from 
 run/main_scene="res://scenes/front_end.tscn"
 config/features=PackedStringArray("4.7")
 
+[autoload]
+
+Net="*res://scripts/net/net.gd"
+
 [display]
 
 window/size/viewport_width=1600

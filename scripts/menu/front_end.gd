@@ -197,6 +197,9 @@ static func _wants_race_directly() -> bool:
 	if RaceConfig.active or OS.get_cmdline_user_args().has("--menu-go"):
 		return false
 	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--net-"):
+			return false
+	for arg in OS.get_cmdline_user_args():
 		for flag in ["--track=", "--car=", "--skin=", "--screenshot=", "--drive=", "--autopilot", "--laps=", "--difficulty="]:
 			if arg.begins_with(flag):
 				return true

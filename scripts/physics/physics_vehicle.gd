@@ -61,6 +61,10 @@ var race_started := false
 
 # AI opponents (see AIDriver). The scales stay 1.0 for human drivers.
 var ai: AIDriver
+## Driven on another machine in a network race (scripts/net): the world
+## doesn't integrate it; NetCar sets its pose and speed from the network,
+## and local cars still bump into it.
+var remote := false
 var ai_velocity_scale := 1.0
 var ai_throttle_scale := 1.0
 var ai_traction_scale := 1.0

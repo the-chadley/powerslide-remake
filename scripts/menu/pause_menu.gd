@@ -68,6 +68,10 @@ func _player(stream: AudioStream) -> AudioStreamPlayer:
 	return p
 
 
+## A network race can't stop for one player: the menu opens over it.
+var keep_running := false
+
+
 func is_open() -> bool:
 	return visible
 
@@ -78,7 +82,7 @@ func open() -> void:
 	_sel = 0
 	visible = true
 	_input.enabled = true
-	get_tree().paused = true
+	get_tree().paused = not keep_running
 	queue_redraw()
 
 

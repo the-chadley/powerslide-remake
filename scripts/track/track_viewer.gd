@@ -105,6 +105,13 @@ var fox_hud: FoxHud
 var _fox_marker: Label3D
 var _fox_was := -1
 const FOX_OPPONENTS := 3
+## Network race (scripts/net): the grid comes from Net; other machines'
+## cars (and, away from the host, the AI cars) are NetCars by car index.
+var _net := false
+var _net_cars := {}
+var _net_names: Array[String] = []
+var _net_sent_finish := {}
+var _fox_sent_at := 0
 var _physics_steps := 0
 var race_cam := RaceCamera.new()
 var _cam_prev := Transform3D.IDENTITY
@@ -202,6 +209,13 @@ func _ready() -> void:
 		_time_trial = RaceConfig.time_trial
 		_championship = RaceConfig.championship
 		_fox_minutes = RaceConfig.fox_minutes
+		_net = RaceConfig.net and Net.active
+	if _net:
+		Net.state_received.connect(_on_net_state)
+		Net.finished_received.connect(_on_net_finished)
+		Net.fox_received.connect(_on_net_fox)
+		Net.left_race.connect(_on_net_left)
+		Net.ended.connect(_on_net_ended)
 
 	var crud := StrSettings.from_archive(game.store, "data/misc/racecrud.str")
 	if crud:
@@ -263,12 +277,15 @@ func _ready() -> void:
 	$UI.add_child(results)
 	pause_menu = PauseMenu.new()
 	pause_menu.quit_label = "Quit to main menu" if _from_menu else "Quit game"
+	pause_menu.keep_running = _net
 	var shell := PFArchive.new()
 	if shell.open(dir.path_join("gameshell.pf")) == OK:
 		pause_menu.set_sounds(ITSSound.load(shell, "data/gameshell/over.its", false),
 			ITSSound.load(shell, "data/gameshell/down.its", false))
 	pause_menu.restart_requested.connect(func() -> void:
-		if player:
+		if player and _net:
+			player.recovery.request()
+		elif player:
 			_reset_player())
 	pause_menu.options.on_change = _apply_settings
 	pause_menu.quit_requested.connect(func() -> void:
@@ -305,6 +322,8 @@ func _ready() -> void:
 
 	if not tracks.is_empty():
 		_load_track()
+	if _net:
+		Net.loaded()
 
 	if _screenshot_path != "":
 		_take_screenshot_and_quit.call_deferred()
@@ -396,7 +415,21 @@ func _build_grid() -> void:
 	# The original's grid: opponents in positions 0-10, you at the back.
 	# Each entry: [car dict, paint job, AI slot or -1 for you].
 	var lineup: Array = []
-	if not solo:
+	if _net:
+		solo = false
+		_net_names.clear()
+		var me := Net.my_index()
+		for k in Net.grid.size():
+			var e: Dictionary = Net.grid[k]
+			var ci := maxi(_index_of(cars, "name", e.car), 0)
+			var skin: String = e.skin if game.list_skins(cars[ci].folder).has(String(e.skin)) else "base"
+			var slot: int = e.slot if e.id == 0 else (-1 if k == me else -2)
+			lineup.append([cars[ci], skin, slot, String(e.skin) if e.skin != "" else _driver_of(cars[ci], skin)])
+			_net_names.append(String(e.name))
+		if me < 0:
+			lineup.append([player_entry[0], player_entry[1], -1, _driver_of(player_entry[0], player_entry[1])])
+			_net_names.append(GameSettings.player_name)
+	elif not solo:
 		for e in RaceLineup.build(game, _difficulty, player_entry[1]):
 			if lineup.size() >= grid.size() - 1 or (fox_mode and lineup.size() >= FOX_OPPONENTS):
 				break
@@ -404,15 +437,24 @@ func _build_grid() -> void:
 			if ci >= 0:
 				var skin: String = e.character if game.list_skins(cars[ci].folder).has(e.character) else "base"
 				lineup.append([cars[ci], skin, e.slot, e.character])
-	_player_index = lineup.size()
-	lineup.append([player_entry[0], player_entry[1], -1, _driver_of(player_entry[0], player_entry[1])])
+	if not _net:
+		_player_index = lineup.size()
+		lineup.append([player_entry[0], player_entry[1], -1, _driver_of(player_entry[0], player_entry[1])])
 
 	if world:
 		world.clear()
 	world = PhysicsWorld.new()
 	world.track = collision
 	var count := mini(grid.size(), lineup.size())
-	fox = FoxHounds.new(count, _fox_minutes * 60.0, _results_rng) if fox_mode else null
+	var fox_rng := _results_rng
+	if _net:
+		fox_rng = RandomNumberGenerator.new()
+		fox_rng.seed = int(Net.get_meta("fox_seed", 0))
+	fox = FoxHounds.new(count, _fox_minutes * 60.0, fox_rng) if fox_mode else null
+	if fox and _net and not Net.is_host:
+		fox.follower = true
+	_net_cars.clear()
+	_net_sent_finish.clear()
 	_fox_was = -1
 	if not solo and not fox_mode:
 		# Racing line for putting crashed cars back on track facing the right way.
@@ -432,9 +474,11 @@ func _build_grid() -> void:
 			continue
 		var setup := VehicleSetup.load(game, lineup[i][0].folder, _track_section)
 		var v := PhysicsVehicle.new(setup, collision, raw[i].pos, raw[i].rot, raw[i].suspension)
-		if lineup[i][2] < 0:
+		if lineup[i][2] == -1:
 			player = v
 			_player_index = world.vehicles.size()
+		elif lineup[i][2] == -2 or (_net and not Net.is_host):
+			_net_cars[world.vehicles.size()] = NetCar.new(v)
 		else:
 			var brain := AIDriverData.load(game.data, folder, _difficulty, lineup[i][2])
 			if brain and fox_mode:
@@ -519,6 +563,15 @@ func _apply_car_pose(i: int) -> void:
 func _physics_process(_delta: float) -> void:
 	if world == null or player == null:
 		return
+	if _net and not Net.go:
+		# Everyone loads at their own pace; the lights wait for the host.
+		world.step()
+		for i in world.vehicles.size():
+			_apply_car_pose(i)
+		_update_race_camera()
+		return
+	for i: int in _net_cars:
+		(_net_cars[i] as NetCar).apply(world.after_start)
 	var t := _physics_steps / float(PhysicsWorld.STEP_HZ)
 	if not world.race_on and t >= _go_at:
 		world.start_race()
@@ -526,6 +579,14 @@ func _physics_process(_delta: float) -> void:
 		$UI/Panel.visible = false
 	if player.ai != null:
 		pass   # over the line: the AI drives your car on
+	elif pause_menu.visible:
+		# A network race carries on under the pause menu: hands off.
+		player.throttle = 0.0
+		player.brakes = 0.0
+		player.hand_brakes = 0.0
+		player.steer_left = false
+		player.steer_right = false
+		player.steer_axis = 0.0
 	elif _drive_seconds > 0.0 and not _autopilot:
 		player.throttle = 1.0
 		var steering := _physics_steps > _drive_seconds * 30.0
@@ -545,6 +606,9 @@ func _physics_process(_delta: float) -> void:
 		player.steer_axis = 0.0 if player.steer_left or player.steer_right else GameSettings.strength("steer_left") - GameSettings.strength("steer_right")
 	world.step()
 	_physics_steps += 1
+	if _net and world.race_on:
+		_net_send()
+		_net_report_check()
 	if fox and world.race_on:
 		_step_fox()
 	if race and world.race_on:
@@ -598,7 +662,10 @@ func _on_action_event(event: InputEvent) -> bool:
 	elif GameSettings.is_event(event, "recover"):
 		player.recovery.request()
 	elif GameSettings.is_event(event, "restart"):
-		_reset_player()
+		if _net:
+			player.recovery.request()
+		else:
+			_reset_player()
 	else:
 		return false
 	return true
@@ -638,6 +705,112 @@ func _play_music() -> void:
 	audio.play_music(game.install_dir, GameSettings.music_track(own))
 
 
+# --- Network race (scripts/net) -------------------------------------------------
+
+## Every other step (30 a second): this car's state, and the host's AI cars.
+func _net_send() -> void:
+	var step := world.after_start
+	if step % 2 == 0:
+		Net.send_state(_player_index, step, NetCar.pack(player))
+		if Net.is_host:
+			var idx := PackedInt32Array()
+			var states := []
+			for i in world.vehicles.size():
+				if i != _player_index and not _net_cars.has(i) and world.vehicles[i].ai != null:
+					idx.append(i)
+					states.append(NetCar.pack(world.vehicles[i]))
+			if not idx.is_empty():
+				Net.send_ai_states(step, idx, states)
+	if race:
+		# Race times as each car this machine drives crosses the line.
+		for i in race.trackers.size():
+			if _net_cars.has(i) or _net_sent_finish.has(i) or race.trackers[i].finish_time < 0.0:
+				continue
+			if i != _player_index and not Net.is_host:
+				continue
+			_net_sent_finish[i] = true
+			Net.send_finished(i, race.trackers[i].finish_time, race.trackers[i].best_lap_time)
+	if fox and Net.is_host and (fox.fox != _fox_was or step - _fox_sent_at >= 30 or fox.is_over()):
+		_fox_sent_at = step
+		Net.send_fox(fox.to_dict())
+
+
+## Tests (tests/net_test.gd): with --net-report, once every player's car
+## is over the line (or the fox game is won), print what this machine saw
+## and quit.
+var _report_from := 0
+
+
+func _net_report_check() -> void:
+	if not OS.get_cmdline_user_args().has("--net-report") or not _finish_handled:
+		return
+	if _report_from == 0:
+		_report_from = Time.get_ticks_msec()
+	var done := true
+	if race:
+		for k in Net.grid.size():
+			if Net.grid[k].id != 0 and race.trackers[k].finish_time < 0.0:
+				done = false
+	if not done and Time.get_ticks_msec() - _report_from < 120000:
+		return
+	var cars_seen := []
+	for i in world.vehicles.size():
+		var t: LapTracker = race.trackers[i] if race else null
+		cars_seen.append({"name": _display_names()[i], "remote": _net_cars.has(i), "pos": [world.vehicles[i].pos.x, world.vehicles[i].pos.z],
+			"finish": t.finish_time if t else -1.0, "lap": t.lap if t else 0})
+	var rep := {"me": _player_index, "host": Net.is_host, "cars": cars_seen}
+	if fox:
+		rep.fox = fox.to_dict()
+		rep.fox.fox_time = Array(fox.fox_time)
+		rep.catches = fox.catches.size()
+	print("NETREPORT " + JSON.stringify(rep))
+	set_physics_process(false)
+	get_tree().create_timer(3.0).timeout.connect(get_tree().quit)
+
+
+func _on_net_state(index: int, step: int, state: PackedFloat32Array) -> void:
+	if _net_cars.has(index) and world:
+		(_net_cars[index] as NetCar).push(step, state, world.after_start)
+
+
+func _on_net_finished(index: int, total: float, best: float) -> void:
+	if race == null or index < 0 or index >= race.trackers.size() or index == _player_index:
+		return
+	race.trackers[index].finish_time = total
+	race.trackers[index].total_time = total
+	race.trackers[index].best_lap_time = best
+	if results.visible and fox == null:
+		_final_results = race.results(_results_rng)
+		results.show_results(tracks[track_list.selected].name, _final_results, _display_names(),
+			car_names, _player_index, race.laps)
+
+
+func _on_net_fox(state: Dictionary) -> void:
+	if fox:
+		fox.from_dict(state)
+
+
+## A player left mid-race: their car is parked out of the way.
+func _on_net_left(index: int) -> void:
+	if index < 0 or index >= world.vehicles.size() or index == _player_index:
+		return
+	_net_cars.erase(index)
+	var v := world.vehicles[index]
+	v.remote = true
+	v.pos = Vector3(0, -100000, 0)
+	v.cog_global = v.pos
+	car_nodes[index].visible = false
+	_recovery_note = "%s left the race" % _display_names()[index]
+	_recovery_note_until = Time.get_ticks_msec() + 2500
+
+
+func _on_net_ended(reason: String) -> void:
+	_net = false
+	_recovery_note = reason
+	_recovery_note_until = Time.get_ticks_msec() + 3000
+	get_tree().create_timer(3.0).timeout.connect(_to_menu)
+
+
 # --- Fox and Hounds ------------------------------------------------------------
 
 func _step_fox() -> void:
@@ -660,7 +833,7 @@ func _step_fox() -> void:
 
 ## Demo, test and screenshot runs leave the player's records alone.
 func _keeps_records() -> bool:
-	return not _autopilot and _drive_seconds <= 0.0 and _screenshot_path == ""
+	return not _autopilot and _drive_seconds <= 0.0 and _screenshot_path == "" and not _net
 
 
 func _on_player_lap() -> void:
@@ -726,12 +899,16 @@ func _give_player_to_ai() -> void:
 ## Back to the front end, which opens on the track screen.
 func _to_menu() -> void:
 	get_tree().paused = false
+	if RaceConfig.net:
+		Net.end_race()
+		RaceConfig.net = false
+		RaceConfig.menu_state = {"mode": "net"}
 	get_tree().change_scene_to_file("res://scenes/front_end.tscn")
 
 
 ## Losing the window (alt-tab) pauses a race in progress.
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and player and pause_menu and not results.visible and GameSettings.pause_on_focus_loss and _screenshot_path == "" and not _autopilot:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and player and pause_menu and not results.visible and GameSettings.pause_on_focus_loss and not _net and _screenshot_path == "" and not _autopilot:
 		pause_menu.open()
 
 
@@ -759,13 +936,15 @@ func _show_results() -> void:
 		return
 	if race == null or results.visible:
 		return
-	if _final_results.is_empty():
+	if _final_results.is_empty() or _net:
 		_final_results = race.results(_results_rng)
 	results.show_results(tracks[track_list.selected].name, _final_results, _display_names(),
 		car_names, _player_index, race.laps)
 
 
 func _display_names() -> Array[String]:
+	if _net and _net_names.size() == car_drivers.size():
+		return _net_names.duplicate()
 	var out: Array[String] = []
 	for d in car_drivers:
 		out.append(d.capitalize())
@@ -800,6 +979,8 @@ func _countdown_stage() -> int:
 func _countdown_text() -> String:
 	if world == null:
 		return ""
+	if _net and not Net.go:
+		return "Waiting for the other players"
 	var t := _physics_steps / float(PhysicsWorld.STEP_HZ)
 	if t < _ready_at or (world.race_on and t < _go_at):
 		return ""   # not yet, or the countdown was skipped

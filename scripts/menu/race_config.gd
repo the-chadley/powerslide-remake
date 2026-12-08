@@ -19,6 +19,8 @@ static var time_trial := false
 static var championship := false
 ## Fox and Hounds: minutes as the fox to win; 0 for a race.
 static var fox_minutes := 0
+## A network race: the grid and everything else come from Net (scripts/net).
+static var net := false
 ## Where the menus were, so returning lands on the track screen with the
 ## same choices: {step, mode, difficulty, track, car, driver}.
 static var menu_state := {}

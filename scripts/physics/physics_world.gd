@@ -61,20 +61,24 @@ func step() -> void:
 		v.world_cars = vehicles
 		v.world_race_on = race_on
 		v.world_after_start = after_start
-		v.time_step()
+		if not v.remote:
+			v.time_step()
 	if race_on:
 		for v in vehicles:
-			if v.race_started:
+			if v.race_started and not v.remote:
 				_car_collisions(v)
 		for v in vehicles:
-			_slip_stream(v)
+			if not v.remote:
+				_slip_stream(v)
 		if recovery_enabled:
 			for v in vehicles:
-				v.recovery.step(vehicles, race_on)
+				if not v.remote:
+					v.recovery.step(vehicles, race_on)
 		after_start += 1
 	else:
 		for v in vehicles:
-			v.hold_on_grid()
+			if not v.remote:
+				v.hold_on_grid()
 
 
 func _car_collisions(a: PhysicsVehicle) -> void:
