@@ -60,6 +60,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	add_to_group(Prompts.GROUP)
 	NetLink.n().lobby_changed.connect(func() -> void:
 		if NetLink.n().active and not NetLink.n().players.is_empty() and _page != "lobby":
 			_page = "lobby"
@@ -160,7 +161,7 @@ func _refresh() -> void:
 			_rows.append({"label": "Host a game", "press": _host,
 				"help": "Others join you by your PC's address (on Tailscale, its Tailscale address), or find you on the LAN. Windows may ask to let the game through the firewall."})
 			_rows.append({"label": "Join by address", "address": true,
-				"help": "Enter / A, then type the host's address (an IP or name, optionally :port)."})
+				"help": "Select, then type the host's address (an IP or name, optionally :port)."})
 			var keys: Array = NetLink.n().games.keys()
 			keys.sort()
 			for k: String in keys:
@@ -171,7 +172,7 @@ func _refresh() -> void:
 			if keys.is_empty():
 				_rows.append({"label": "Looking for games on your network...", "dim": true})
 		"connecting":
-			_rows.append({"label": "Connecting...", "dim": true, "help": "Esc / B to give up."})
+			_rows.append({"label": "Connecting...", "dim": true, "help": "Back to give up."})
 		"lobby":
 			_rows.append({"label": "Your car", "value": func() -> String: return car_title.call(_cars()[_car_i]),
 				"change": func(d: int) -> void:
@@ -480,7 +481,8 @@ func _draw() -> void:
 	draw_line(Vector2(36, PANEL.y - 134), Vector2(PANEL.x - 36, PANEL.y - 134), Color(ORANGE, 0.3), 1.0)
 	draw_multiline_string(font, Vector2(64, PANEL.y - 98), help, HORIZONTAL_ALIGNMENT_LEFT, PANEL.x - 128, 22, 2,
 		ORANGE if Time.get_ticks_msec() < _note_until else Color(CREAM, 0.9))
-	var hints := "Up / Down  Choose      Left / Right  Change      Enter / A  Select      Esc / B  " + ("Leave" if _page == "lobby" else "Back")
+	var hints := Prompts.bar([["Up / Down", "Choose", "D-pad"], ["Left / Right", "Change", "D-pad"], ["Enter", "Select"],
+		["Esc", "Leave" if _page == "lobby" else "Back"]])
 	draw_string(font, Vector2(0, PANEL.y - 22), hints, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, 19, Color(MUTED, 0.8))
 	draw_set_transform(Vector2.ZERO)
 

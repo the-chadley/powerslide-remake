@@ -29,6 +29,7 @@ var options: OptionsMenu
 
 
 func _init() -> void:
+	add_to_group(Prompts.GROUP)
 	name = "PauseMenu"
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -168,5 +169,5 @@ func _draw() -> void:
 			draw_rect(Rect2(r.position, Vector2(4 * u, r.size.y)), ORANGE)
 		draw_string(_title_font, r.position + Vector2(24, 46) * u, label.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1,
 			int(38 * u), ORANGE if on else CREAM)
-	draw_string(font, Vector2(panel.position.x, panel.end.y + 40 * u), "Up / Down  Choose      Enter / A  Select      Start / Esc / B  Resume",
+	draw_string(font, Vector2(panel.position.x, panel.end.y + 40 * u), Prompts.bar([["Up / Down", "Choose", "D-pad"], ["Enter", "Select"], ["Esc", "Resume", "Start / B"]]),
 		HORIZONTAL_ALIGNMENT_CENTER, w, int(20 * u), MUTED)

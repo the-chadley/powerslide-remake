@@ -28,6 +28,8 @@ func _init() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if Prompts.note(event):
+		Prompts.refresh(get_tree())
 	if not enabled:
 		return
 	var cmd := ""

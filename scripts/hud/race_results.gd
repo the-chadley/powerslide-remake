@@ -6,7 +6,14 @@ extends PanelContainer
 ## RaceProgress.results); they are shown in grey.
 
 
+var _hint: Label
+var _again := ""
+## No "again" in a network race (the host starts the next one).
+var allow_again := true
+
+
 func _init() -> void:
+	add_to_group(Prompts.GROUP)
 	name = "RaceResults"
 	set_anchors_preset(Control.PRESET_CENTER)
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -51,12 +58,13 @@ func show_results(track_name: String, entries: Array[Dictionary], names: Array[S
 		grid.add_child(_cell(cars[i], col, 20))
 		grid.add_child(_cell(RaceProgress.time_text(e.time), col, 20))
 		grid.add_child(_cell(RaceProgress.time_text(e.best) if e.best > 0.0 else "-", col, 20))
-	var hint := Label.new()
-	hint.text = "R (controller Back) to race again"
-	hint.add_theme_font_size_override("font_size", 16)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.modulate = Color(0.8, 0.8, 0.8)
-	box.add_child(hint)
+	_hint = Label.new()
+	_again = "Race again"
+	_hint.text = _hint_text()
+	_hint.add_theme_font_size_override("font_size", 16)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.modulate = Color(0.8, 0.8, 0.8)
+	box.add_child(_hint)
 	visible = true
 
 
@@ -86,13 +94,27 @@ func show_fox(track_name: String, rows: Array, target: float) -> void:
 		grid.add_child(_cell(String(e.name) + (" (you)" if e.me else ""), col, 20))
 		grid.add_child(_cell(e.car, col, 20))
 		grid.add_child(_cell(FoxHud.clock(e.seconds), col, 20))
-	var hint := Label.new()
-	hint.text = "R (controller Back) to play again"
-	hint.add_theme_font_size_override("font_size", 16)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.modulate = Color(0.8, 0.8, 0.8)
-	box.add_child(hint)
+	_hint = Label.new()
+	_again = "Play again"
+	_hint.text = _hint_text()
+	_hint.add_theme_font_size_override("font_size", 16)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.modulate = Color(0.8, 0.8, 0.8)
+	box.add_child(_hint)
 	visible = true
+
+
+func _hint_text() -> String:
+	var items := [["Enter", "Continue"]]
+	if allow_again:
+		items.append(["R", _again, "Back"])
+	return Prompts.bar(items)
+
+
+## The device changed (Prompts group): update the hint.
+func _draw() -> void:
+	if is_instance_valid(_hint):
+		_hint.text = _hint_text()
 
 
 func _cell(text: String, col: Color, font_size: int) -> Label:

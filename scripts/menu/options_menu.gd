@@ -36,6 +36,7 @@ var on_change: Callable
 
 
 func _init() -> void:
+	add_to_group(Prompts.GROUP)
 	name = "OptionsMenu"
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -99,7 +100,7 @@ func _build() -> void:
 	match _tab:
 		0:
 			_rows.append({"label": "Your name", "name": true, "value": func() -> String: return GameSettings.player_name,
-				"help": "Shown in the lap records. Enter / A, then type it."})
+				"help": "Shown in the lap records. Select, then type it."})
 			_choice("Transmission", ["Automatic", "Manual"], func() -> int: return 0 if GameSettings.transmission == "auto" else 1,
 				func(i: int) -> void: GameSettings.transmission = "auto" if i == 0 else "manual",
 				"Manual: change gear yourself (Gear up / Gear down); in neutral, Gear down again for reverse.")
@@ -431,7 +432,7 @@ func _draw() -> void:
 			draw_rect(Rect2(x, 170, w, 4), ORANGE)
 		_hit.append([Rect2(x - 10, 120, w + 20, 60), "tab", t, 0])
 		x += w + 48
-	draw_string(font, Vector2(x + 10, 158), "LB / RB  or  Page Up / Down", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(MUTED, 0.7))
+	draw_string(font, Vector2(x + 10, 158), Prompts.key("Page Up / Down") + "  Tabs", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(MUTED, 0.7))
 	draw_line(Vector2(36, 186), Vector2(PANEL.x - 36, 186), Color(ORANGE, 0.3), 1.0)
 	# Rows.
 	var y := 210.0
@@ -472,11 +473,11 @@ func _draw() -> void:
 	elif not _rows.is_empty():
 		help = _rows[_row].get("help", "")
 		if _rows[_row].has("bind"):
-			help = "Left / Right choose keyboard or controller, Enter / A to change. The d-pad always steers too."
+			help = "Left / Right choose keyboard or controller, Select to change. The d-pad always steers too."
 	draw_line(Vector2(36, PANEL.y - 110), Vector2(PANEL.x - 36, PANEL.y - 110), Color(ORANGE, 0.3), 1.0)
 	draw_multiline_string(font, Vector2(64, PANEL.y - 72), help, HORIZONTAL_ALIGNMENT_LEFT, PANEL.x - 128, 22, 2,
 		ORANGE if _capture != "" else Color(CREAM, 0.9))
-	var hints := "Up / Down  Choose      Left / Right  Change      Enter / A  Select      Esc / B  Back"
+	var hints := Prompts.bar([["Up / Down", "Choose", "D-pad"], ["Left / Right", "Change", "D-pad"], ["Enter", "Select"], ["Esc", "Back"]])
 	draw_string(font, Vector2(0, PANEL.y - 22), hints, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, 19, Color(MUTED, 0.8))
 	draw_set_transform(Vector2.ZERO)
 

@@ -83,6 +83,28 @@ func _run() -> void:
 	if back._step != FrontEnd.Step.TRACK or back._sel.get(FrontEnd.Step.TRACK, -1) != 3:
 		printerr("FAIL: menus did not come back on the same track")
 		failures += 1
+	# The records table opens on the track screen and closes again.
+	back._on_command("alt")
+	if not back._records_open:
+		printerr("FAIL: X / Delete didn't open the lap records")
+		failures += 1
+	back._on_command("back")
+	if back._records_open or back._step != FrontEnd.Step.TRACK:
+		printerr("FAIL: back should close the records and stay on the track screen")
+		failures += 1
+	# Prompts follow the last device used.
+	var key := InputEventKey.new()
+	key.pressed = true
+	var pad := InputEventJoypadButton.new()
+	pad.pressed = true
+	Prompts.note(key)
+	var kb_bar := Prompts.bar([["Enter", "Select"], ["Esc", "Back"]])
+	var changed := Prompts.note(pad)
+	var pad_bar := Prompts.bar([["Enter", "Select"], ["Esc", "Back"]])
+	if kb_bar != "Enter  Select      Esc  Back" or pad_bar != "A  Select      B  Back" or not changed:
+		printerr("FAIL: prompts: '%s' / '%s'" % [kb_bar, pad_bar])
+		failures += 1
+	Prompts.note(key)
 	back.queue_free()
 	for k in 5:   # let the audio server drop the menu music's playback
 		await process_frame

@@ -26,6 +26,8 @@ extends Control
 ## --menu-go picks the selected card on that step (on the driver step that
 ## starts the race, where --screenshot etc. then apply as usual).
 
+## The lap-records table is open (track screen).
+var _records_open := false
 ## The start-up videos have been shown this launch.
 static var _intro_played := false
 
@@ -117,6 +119,7 @@ var _net_menu: NetMenu
 
 
 func _ready() -> void:
+	add_to_group(Prompts.GROUP)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	focus_mode = Control.FOCUS_ALL
 	get_tree().paused = false
@@ -228,6 +231,10 @@ func _debug_args() -> void:
 			_track = _items[0].key
 			_car_folder = "mustang"
 			_go(i if i > 0 else Step.TITLE)
+		elif arg == "--menu-pad":
+			Prompts.pad = true
+		elif arg == "--menu-records":
+			_records_open = true
 		elif arg.begins_with("--menu-shot="):
 			shot = arg.trim_prefix("--menu-shot=")
 		elif arg == "--menu-go":
@@ -335,6 +342,7 @@ func _text_file(path: String) -> String:
 
 func _go(step: Step) -> void:
 	_step = step
+	_records_open = false
 	_items = _build_items(step)
 	_apply_locks(step)
 	var i: int = _sel.get(step, _default_selection(step))
@@ -653,6 +661,14 @@ func _on_command(cmd: String) -> void:
 			_down.play()
 			_go(Step.MODE)
 		return
+	if _records_open:
+		# The records table: any of these closes it, left/right still
+		# change the track under it.
+		if cmd in ["back", "start", "accept", "alt"]:
+			_records_open = false
+			_down.play()
+			queue_redraw()
+			return
 	match cmd:
 		"left": _move(-1)
 		"right": _move(1)
@@ -667,6 +683,10 @@ func _on_command(cmd: String) -> void:
 		"alt":
 			if _step == Step.CHAMP and _champ and not _champ.is_finished():
 				_retire()
+			elif _step == Step.TRACK and _mode != "fox":
+				_records_open = not _records_open
+				_over.play()
+				queue_redraw()
 
 
 ## X / Delete twice: give up the championship.
@@ -776,10 +796,11 @@ func _draw() -> void:
 	draw_set_transform(origin + Vector2((_stage().x - STAGE.x) * 0.5 * k, 0.0), 0.0, Vector2(k, k))
 	_draw_header()
 	_draw_details()
+	if _records_open and _step == Step.TRACK:
+		_draw_records()
 	_draw_footer()
 	if _loading:
 		draw_rect(Rect2(-STAGE * 2.0, STAGE * 5.0), Color(0, 0, 0, minf(_loading_frames / 20.0, 0.8)))
-		_label(Vector2(0, 560), "Loading " + String(_track.name), 56, CREAM, HORIZONTAL_ALIGNMENT_CENTER, STAGE.x, true)
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -976,12 +997,12 @@ func _draw_details() -> void:
 	var right := ""
 	match _step:
 		Step.TRACK when _mode == "fox":
-			right = "Fox time  %d min   (up/down)" % _fox_minutes
+			right = "Fox time  %d min   (%s)" % [_fox_minutes, Prompts.key("Up / Down", "D-pad")]
 			text_w -= 420
 			_label(Vector2(panel.end.x - 420, y + 42), "3 AI hounds, " + DIFFICULTY_TEXT[_difficulty][0], 24, MUTED)
 		Step.TRACK:
 			var laps := _laps_for(item.section)
-			right = "Laps  %d   (up/down to change)" % laps
+			right = "Laps  %d   (%s to change)" % [laps, Prompts.key("Up / Down", "D-pad")]
 			text_w -= 420
 			if item.solo or _mode == "time trial":
 				_label(Vector2(panel.end.x - 420, y + 42), "No opponents" if not item.solo else "Solo track: no opponents", 24, MUTED)
@@ -1044,7 +1065,7 @@ func _draw_champ_details() -> void:
 		else:
 			lines.append("Race %d of %d." % [i + 1, _champ.tracks.size()])
 		if Time.get_ticks_msec() < _retire_until:
-			lines.append("Press X / Delete again to retire from the championship.")
+			lines.append("Press %s again to retire from the championship." % Prompts.key("Delete"))
 	draw_multiline_string(_font, Vector2(x, y + 44), "\n".join(lines), HORIZONTAL_ALIGNMENT_LEFT, left_w, 22, -1,
 		Color(CREAM, 0.9 * _fade))
 	# Standings: two columns of six.
@@ -1082,6 +1103,40 @@ func _record_lines(section: String, laps: int) -> PackedStringArray:
 	return out
 
 
+## The track's lap records, the original's 12-place table (records you set
+## replace its made-up entries), over the cards (Delete / X on the track
+## screen).
+func _draw_records() -> void:
+	if _items.is_empty():
+		return
+	var item := _items[_sel.get(Step.TRACK, 0)]
+	var panel := Rect2(460, 150, 1000, 600)
+	draw_rect(Rect2(-STAGE, STAGE * 3.0), Color(0, 0, 0, 0.6 * _fade))
+	draw_rect(panel, Color(0.04, 0.028, 0.02, 0.94 * _fade))
+	draw_rect(Rect2(panel.position, Vector2(6, panel.size.y)), Color(ORANGE, _fade))
+	draw_rect(panel, Color(ORANGE, 0.35 * _fade), false, 1.5)
+	var x := panel.position.x + 48
+	_label(Vector2(x, panel.position.y + 64), "LAP RECORDS", 44, Color(ORANGE, _fade), HORIZONTAL_ALIGNMENT_LEFT, -1, true)
+	_label(Vector2(x + 360, panel.position.y + 60), String(item.name), 28, Color(CREAM, _fade))
+	var table := SaveData.records(game, item.section)
+	var y := panel.position.y + 120
+	if table.is_empty():
+		_label(Vector2(x, y + 30), "No records for this track yet.", 24, Color(CREAM, 0.85 * _fade))
+	for i in mini(table.size(), 12):
+		var e: Dictionary = table[i]
+		var yours := String(e.get("name", "")) == GameSettings.player_name and String(e.get("name", "")).to_lower() != String(e.get("character", "")).to_lower()
+		var col := Color(ORANGE if yours else CREAM, _fade)
+		if i % 2 == 0:
+			draw_rect(Rect2(panel.position.x + 24, y + i * 38 - 27, panel.size.x - 48, 36), Color(1, 1, 1, 0.035 * _fade))
+		_label(Vector2(x, y + i * 38), "%d" % (i + 1), 24, Color(MUTED, _fade), HORIZONTAL_ALIGNMENT_RIGHT, 40)
+		_label(Vector2(x + 70, y + i * 38), _record_name(e), 24, col)
+		_label(Vector2(x + 560, y + i * 38), RaceProgress.time_text(float(e.time)), 24, col, HORIZONTAL_ALIGNMENT_RIGHT, 300)
+	var mine := SaveData.best_lap_any(item.section)
+	if not mine.is_empty():
+		_label(Vector2(x, panel.end.y - 26), "Your best lap  %s  in the %s" % [RaceProgress.time_text(mine.time),
+			CAR_ART.get(mine.car, [String(mine.car).capitalize()])[0]], 22, Color(MUTED, _fade))
+
+
 ## A records entry's name: the player's, or for the original's made-up
 ## entries the driver's menu name.
 static func _record_name(e: Dictionary) -> String:
@@ -1106,12 +1161,15 @@ func _draw_stats(item: Dictionary, at: Vector2) -> void:
 
 
 func _draw_footer() -> void:
-	var hints := "Left / Right  Choose      Enter / A  Select      Esc / B  Back"
-	if _step == Step.TRACK:
-		hints = "Left / Right  Choose      Up / Down  %s      Enter / A  Select      Esc / B  Back" % ("Fox time" if _mode == "fox" else "Laps")
+	var hints := Prompts.bar([["Left / Right", "Choose"], ["Enter", "Select"], ["Esc", "Back"]])
+	if _step == Step.TITLE:
+		hints = Prompts.bar([["Enter", "Start"]])
+	elif _step == Step.TRACK:
+		hints = Prompts.bar([["Left / Right", "Choose"], ["Up / Down", "Fox time" if _mode == "fox" else "Laps"],
+			["Delete", "Records"], ["Enter", "Select"], ["Esc", "Back"]])
 	elif _step == Step.CHAMP and _champ:
-		hints = "Enter / A  Continue      Esc / B  Back" if _champ.is_finished() else \
-			"Enter / A  Race %d      Left / Right  Races      X / Delete  Retire      Esc / B  Back" % (_champ.races_done + 1)
+		hints = Prompts.bar([["Enter", "Continue"], ["Esc", "Back"]]) if _champ.is_finished() else \
+			Prompts.bar([["Enter", "Race %d" % (_champ.races_done + 1)], ["Left / Right", "Races"], ["Delete", "Retire"], ["Esc", "Back"]])
 	_label(Vector2(0, 1050), hints, 22, Color(MUTED, 0.85), HORIZONTAL_ALIGNMENT_CENTER, STAGE.x)
 
 

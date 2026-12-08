@@ -97,6 +97,8 @@ var _player_folder := ""
 ## Championship race (RaceConfig.championship), and its final results,
 ## worked out once at the finish so the board shows the same order.
 var _championship := false
+## The original's loading screen while the race builds (from the menus).
+var _loading: LoadingScreen
 var _final_results: Array[Dictionary] = []
 ## Fox and Hounds (scripts/race/fox_hounds.gd): minutes to win, 0 = a race.
 var _fox_minutes := 0.0
@@ -210,6 +212,8 @@ func _ready() -> void:
 		_championship = RaceConfig.championship
 		_fox_minutes = RaceConfig.fox_minutes
 		_net = RaceConfig.net and NetLink.n().active
+	if _from_menu and _screenshot_path == "":
+		_open_loading_screen()
 	if _net:
 		NetLink.n().state_received.connect(_on_net_state)
 		NetLink.n().finished_received.connect(_on_net_finished)
@@ -274,6 +278,7 @@ func _ready() -> void:
 	_fox_marker.visible = false
 	add_child(_fox_marker)
 	results = RaceResults.new()
+	results.allow_again = not _net
 	$UI.add_child(results)
 	pause_menu = PauseMenu.new()
 	pause_menu.quit_label = "Quit to main menu" if _from_menu else "Quit game"
@@ -322,11 +327,45 @@ func _ready() -> void:
 
 	if not tracks.is_empty():
 		_load_track()
+	if is_instance_valid(_loading):
+		# The race waits for the loading screen to go (not a network race:
+		# there the host's go signal sets the start).
+		if not _net:
+			get_tree().paused = true
+			_loading.finished.connect(func() -> void:
+				if not pause_menu.visible:
+					get_tree().paused = false)
+		_loading.done()
 	if _net:
 		NetLink.n().loaded()
 
 	if _screenshot_path != "":
 		_take_screenshot_and_quit.call_deferred()
+
+
+func _open_loading_screen() -> void:
+	var folder := RaceConfig.track_folder
+	var section := RaceConfig.track_section
+	var record := ""
+	var table := SaveData.records(game, section)
+	if not table.is_empty() and not _fox_minutes > 0.0:
+		record = "%s  %s" % [FrontEnd._record_name(table[0]), RaceProgress.time_text(float(table[0].time))]
+	var season := PackedStringArray()
+	var round := -1
+	if _championship:
+		var champ := Championship.current()
+		if champ:
+			for sec in champ.tracks:
+				season.append(game.settings.get_folder_name(sec, "base directory"))
+			round = champ.races_done
+	var solo := _time_trial or _fox_minutes > 0.0 or SOLO_TRACKS.has(section.to_lower().trim_suffix(" parameters"))
+	_loading = LoadingScreen.open(self, game.data, folder, "" if solo else _difficulty, record, season, round)
+	_loading.progress(0.1)
+
+
+func _load_step(p: float) -> void:
+	if is_instance_valid(_loading):
+		_loading.progress(p)
 
 
 func _index_of(list: Array, key: String, value: String) -> int:
@@ -361,13 +400,16 @@ func _load_track() -> void:
 	if current_track:
 		current_track.queue_free()
 		current_track = null
+	_load_step(0.15)
 	current_track = track_builder.build(game.data, t.folder, t.de2)
+	_load_step(0.55)
 	if current_track == null:
 		status_label.text = "Failed to load %s" % t.de2
 		return
 	add_child(current_track)
 	# Static collision used only for the chase camera's line of sight.
 	current_track.create_trimesh_collision()
+	_load_step(0.65)
 
 	var aabb := current_track.get_aabb()
 	camera.far = maxf(aabb.size.length() * 2.0, 1000.0)
@@ -379,7 +421,9 @@ func _load_track() -> void:
 	grid = StartGrid.load(game.data, t.folder)
 	lap_track = LapTrack.load(game.data, t.folder)
 	_finish_cam = game.settings.get_vector3(t.section, "finish camera pos")
+	_load_step(0.75)
 	_build_grid()
+	_load_step(0.95)
 
 	if _camera_mode == "chase":
 		race_cam.reset()
@@ -689,7 +733,13 @@ func _on_pad_button(button: JoyButton) -> void:
 			if _from_menu and results.visible:
 				_to_menu()
 			else:
-				pause_menu.open()
+				_open_pause()
+
+
+## The pause menu, unless the loading screen is still up.
+func _open_pause() -> void:
+	if not is_instance_valid(_loading):
+		pause_menu.open()
 
 
 ## After a change in Options (from the pause menu): show it at once.
@@ -911,7 +961,7 @@ func _to_menu() -> void:
 ## Losing the window (alt-tab) pauses a race in progress.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and player and pause_menu and not results.visible and GameSettings.pause_on_focus_loss and not _net and _screenshot_path == "" and not _autopilot:
-		pause_menu.open()
+		_open_pause()
 
 
 ## The finishing order into the championship's points (once per round).
@@ -1078,7 +1128,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if _from_menu and results.visible:
 					_to_menu()
 				else:
-					pause_menu.open()
+					_open_pause()
 
 
 func _process(delta: float) -> void:

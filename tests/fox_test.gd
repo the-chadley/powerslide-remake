@@ -90,6 +90,11 @@ func _run() -> void:
 	root.add_child(race)
 	for i in 10:
 		await process_frame
+	# The loading screen holds the race until it has faded.
+	_check(is_instance_valid(race._loading) and paused, "the loading screen is up and holds the race")
+	while is_instance_valid(race._loading):
+		await process_frame
+	_check(not paused, "then the race goes")
 	var chasers := 0
 	for v: PhysicsVehicle in race.world.vehicles:
 		if v.ai is ChaseDriver:
