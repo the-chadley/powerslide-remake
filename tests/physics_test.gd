@@ -42,8 +42,8 @@ func _run(game: GameData, t: Dictionary, steps: int) -> int:
 	var setup_ms := Time.get_ticks_msec() - t0
 	var player := world.vehicles[0]
 	# Everyone is live; the rest of the grid sits on the handbrake.
+	world.start_race()
 	for v in world.vehicles:
-		v.start_race()
 		if v != player:
 			v.hand_brakes = 1.0
 	var start := player.pos

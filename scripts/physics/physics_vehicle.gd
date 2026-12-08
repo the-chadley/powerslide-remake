@@ -58,6 +58,16 @@ var collision_steering_additional := 0.0
 var _throttle_adjuster_counter := 0
 var _throttle_adjuster := 0.0
 var race_started := false
+
+# AI opponents (see AIDriver). The scales stay 1.0 for human drivers.
+var ai: AIDriver
+var ai_velocity_scale := 1.0
+var ai_throttle_scale := 1.0
+var ai_traction_scale := 1.0
+## Set by PhysicsWorld before each step for the AI's benefit.
+var world_cars: Array[PhysicsVehicle] = []
+var world_race_on := false
+var world_after_start := 0
 var _turn_over_value := 0
 
 # Wheels.
@@ -157,16 +167,31 @@ func reposition_to_start() -> void:
 	_core_base_global_prev = _core_base_global
 
 
+## The lights went green: physics starts integrating and first gear goes
+## in (with the original's launch boost from the revs on the grid).
 func start_race() -> void:
 	race_started = true
-	engine.gear_up()
+	gear_up()
+	if ai:
+		ai.race_started()
+
+
+## Before the start: the car stays put, but its engine can rev.
+func hold_on_grid() -> void:
+	if ai:
+		engine.rpm = 8000.0
+	impulse_linear = Vector3.ZERO
+	impulse_linear_inc = Vector3.ZERO
+	impulse_rot = Vector3.ZERO
+	impulse_rot_inc = Vector3.ZERO
 
 
 func gear_up() -> void:
 	if not race_started:
 		return
 	engine.gear_up()
-	if engine.gear == 1:
+	# Launch boost from the revs: human drivers only, as in the original.
+	if engine.gear == 1 and ai == null:
 		_throttle_adjuster_counter = 180
 		_throttle_adjuster = (engine.rpm - 6200.0) * 0.00025
 		_set_back_velocity(engine.rpm * setup.gear_ratio_main * setup.gear_ratio[0])
@@ -178,8 +203,9 @@ func gear_down() -> void:
 	engine.gear_down()
 	if engine.gear == -1:
 		_set_back_velocity(-engine.rpm * setup.gear_ratio_main * setup.gear_ratio[0])
-		_throttle_adjuster_counter = 180
-		_throttle_adjuster = (engine.rpm - 6200.0) * 0.00025
+		if ai == null:
+			_throttle_adjuster_counter = 180
+			_throttle_adjuster = (engine.rpm - 6200.0) * 0.00025
 
 
 func _set_back_velocity(v: float) -> void:
@@ -206,6 +232,8 @@ func time_step() -> void:
 	b_global_prev = b_global
 	_core_base_global_prev = _core_base_global
 
+	if ai:
+		ai.step(world_cars, world_race_on, world_after_start)
 	var steer := _adjust_steering()
 	w_steering[2] = steer
 	w_steering[3] = steer
@@ -215,7 +243,7 @@ func time_step() -> void:
 
 	var lin_mod := impulse_linear.length()
 	velocity_mod = maxf(lin_mod * setup.inv_mass, 0.0001)
-	pos += impulse_linear * setup.velocity_scale * setup.inv_mass
+	pos += impulse_linear * setup.velocity_scale * ai_velocity_scale * setup.inv_mass
 	impulse_linear *= (slip_stream_factor - 1.0) * setup.air_density_translation * lin_mod + 1.0
 
 	var fell_off := _fall_off_restore()
@@ -223,7 +251,7 @@ func time_step() -> void:
 	var rot_mod := impulse_rot.length()
 	if rot_mod > 0.00001:
 		var n := impulse_rot.normalized()
-		var angle := 1.0 / _moment_proj(n) * rot_mod
+		var angle := 1.0 / _moment_proj(n) * rot_mod * ai_velocity_scale
 		var y := _rotate_axis(rot.y, n, angle)
 		var z := _rotate_axis(rot.z, n, angle)
 		rot = Basis(y.cross(z), y, z).orthonormalized()
@@ -299,6 +327,24 @@ static func _tangent(normal: Vector3, v: Vector3) -> Vector3:
 
 
 func _adjust_steering() -> float:
+	if ai == null:
+		_steer_towards_input()
+	steering_original = clampf(steering_original, -1.0, 1.0)
+	var sign_ := -1.0 if steering_original < 0.0 else 1.0
+	var a := absf(steering_original)
+	var s := (pow(a * 1.0526316, 1.2) if ai else setup.steering.get_point(a)) * sign_ * 0.95
+	var imp := impulse_linear.length()
+	if imp < 15.0:
+		s *= 1.0 - (15.0 - imp) * -0.04
+	s -= steering_additional
+	steering_additional = collision_steering_additional
+	collision_steering_additional = 0.0
+	return clampf(s, -0.95, 0.95)
+
+
+## Human input: the wheel turns towards the requested direction at the
+## original's rate rather than jumping there.
+func _steer_towards_input() -> void:
 	var dir := 0.0
 	if steer_left:
 		dir = 1.0
@@ -317,23 +363,12 @@ func _adjust_steering() -> float:
 	else:
 		steering_original -= w if steering_original <= 0.0 else w * 2.0
 		steering_original = maxf(steering_original, dir)
-	steering_original = clampf(steering_original, -1.0, 1.0)
-
-	var sign_ := -1.0 if steering_original < 0.0 else 1.0
-	var s := setup.steering.get_point(absf(steering_original)) * sign_ * 0.95
-	var imp := impulse_linear.length()
-	if imp < 15.0:
-		s *= 1.0 - (15.0 - imp) * -0.04
-	s -= steering_additional
-	steering_additional = collision_steering_additional
-	collision_steering_additional = 0.0
-	return clampf(s, -0.95, 0.95)
 
 
 func _calc_transmission() -> void:
 	var avg := _wheels_calc_velocity()
 	engine.process(avg, throttle)
-	var p := engine.get_power(throttle, impulse_linear.length())
+	var p := engine.get_power(throttle * ai_throttle_scale, impulse_linear.length())
 	_wheels_calc_velocity_more(p, engine.gear)
 
 
@@ -603,7 +638,7 @@ func _wheels_calc_physics(_gravity_vel: Vector3) -> void:
 			w_impulse_resulted[q] * 4.0 / (s.mass * s.gravity))
 		var heading := fwd.cross(an) * sn + cs * fwd
 		var velocity := heading * w_velocity[q] - w_impulse_tangent[q] * s.inv_mass * 33.0
-		var traction := (front_traction if q >= 2 else rear_traction) * susp_traction
+		var traction := (front_traction if q >= 2 else rear_traction) * susp_traction * ai_traction_scale
 
 		var vel_mod := velocity.length()
 		velocity = velocity.normalized()

@@ -1,10 +1,11 @@
 extends Node3D
-## Track viewer and test drive: pick a track and car, then drive it with the
-## original game's physics. The pole car is yours; the rest of the grid uses
-## the game's drivers and paint jobs and waits on the handbrake (no AI yet).
+## Quick race: pick a track, car and difficulty, then race the original
+## game's AI opponents after the Ready / Set / Go countdown. As in the
+## original you start at the back of the grid; Stunt, Luge and the two
+## Fox and Hound tracks have no opponents, so there you drive alone.
 ##
 ## Driving: arrows steer, throttle and brake, Space handbrake, A/Z gear
-## up/down (automatic box: Z twice for reverse), R back to the start.
+## up/down (automatic box: Z twice for reverse), R restarts the race.
 ## Controller (XInput/Xbox layout): right trigger accelerate, left trigger
 ## brake, left stick or d-pad steer, A handbrake, RB/LB gear up/down,
 ## Y camera, Back restart.
@@ -16,9 +17,12 @@ extends Node3D
 ##   --track=<folder>        open this track, e.g. --track=desert
 ##   --car=<car name>        your car, e.g. --car=mustang
 ##   --skin=<driver>         its paint job, e.g. --skin=pablo
+##   --difficulty=<easy|medium|hard|insane>  opponents (default medium)
 ##   --camera=<chase|grid|high|overview>  starting camera
-##   --drive=<seconds>       hold the throttle this long before a screenshot
+##   --drive=<seconds>       skip the countdown and hold the throttle this
+##                           long before a screenshot
 ##   --steer=<left|right>    and steer while doing so (from halfway)
+##   --wait=<seconds>        wait this long before a screenshot
 ##   --screenshot=<png path> save a screenshot after loading, then quit
 ##   --powerslide-dir=<path> game install folder
 
@@ -40,6 +44,7 @@ var _screenshot_path := ""
 var _camera_mode := "chase"
 var _drive_seconds := 0.0
 var _auto_steer := ""
+var _wait_seconds := 0.0
 
 # Physics.
 var collision: TrackCollision
@@ -51,6 +56,18 @@ var _physics_steps := 0
 var _chase_pos := Vector3.ZERO
 var _chase_ready := false
 var hud: Label
+var countdown_label: Label
+var difficulty_list: OptionButton
+var _difficulty := "medium"
+var _player_index := 0
+## Countdown timings in seconds, from data/misc/racecrud.str.
+var _ready_at := 0.2
+var _set_at := 4.2
+var _go_at := 6.2
+var _go_shown_for := 1.5
+
+## Tracks the original runs without opponents.
+const SOLO_TRACKS := ["stunt track", "luge track", "foxnhound1 track", "foxnhound2 track"]
 
 @onready var camera: Camera3D = $Camera3D
 @onready var track_list: OptionButton = %TrackList
@@ -96,6 +113,39 @@ func _ready() -> void:
 			_drive_seconds = float(arg.trim_prefix("--drive="))
 		elif arg.begins_with("--steer="):
 			_auto_steer = arg.trim_prefix("--steer=")
+		elif arg.begins_with("--wait="):
+			_wait_seconds = float(arg.trim_prefix("--wait="))
+		elif arg.begins_with("--difficulty="):
+			_difficulty = arg.trim_prefix("--difficulty=").to_lower()
+
+	var crud := StrSettings.from_archive(game.store, "data/misc/racecrud.str")
+	if crud:
+		_ready_at = crud.get_float("on-grid parameters", "ready left start", _ready_at)
+		_set_at = crud.get_float("on-grid parameters", "set left start", _set_at)
+		_go_at = crud.get_float("on-grid parameters", "go left start", _go_at)
+		_go_shown_for = crud.get_float("on-grid parameters", "go left length", _go_shown_for)
+
+	difficulty_list = OptionButton.new()
+	for d in RaceLineup.DIFFICULTIES:
+		difficulty_list.add_item("Opponents: " + d)
+	difficulty_list.select(maxi(0, RaceLineup.DIFFICULTIES.find(_difficulty)))
+	difficulty_list.focus_mode = Control.FOCUS_NONE
+	difficulty_list.item_selected.connect(func(i: int) -> void:
+		_difficulty = RaceLineup.DIFFICULTIES[i]
+		_build_grid())
+	car_list.get_parent().get_parent().add_child(difficulty_list)
+	car_list.get_parent().get_parent().move_child(difficulty_list, car_list.get_parent().get_index() + 1)
+
+	countdown_label = Label.new()
+	countdown_label.add_theme_font_size_override("font_size", 96)
+	countdown_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	countdown_label.add_theme_constant_override("outline_size", 12)
+	countdown_label.set_anchors_preset(Control.PRESET_CENTER)
+	countdown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	countdown_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	countdown_label.grow_vertical = Control.GROW_DIRECTION_BOTH
+	countdown_label.offset_top = -160
+	$UI.add_child(countdown_label)
 
 	# Arrows, Space and the controller drive the car, so the menus must never
 	# hold focus (Godot also lets a gamepad move UI focus).
@@ -205,33 +255,46 @@ func _build_grid() -> void:
 	if grid.is_empty() or cars.is_empty():
 		return
 
-	# Slot 0: the car picked in the UI. Other slots: the game's drivers in order.
-	var lineup: Array = []
-	lineup.append([cars[car_list.selected], skin_list.get_item_text(skin_list.selected) if skin_list.selected >= 0 else "base"])
-	for d in drivers:
-		if lineup.size() >= grid.size():
-			break
-		var ci := _index_of(cars, "name", d.car)
-		if ci >= 0 and game.list_skins(cars[ci].folder).has(String(d.name).to_lower()):
-			lineup.append([cars[ci], String(d.name).to_lower()])
+	var player_entry := [cars[car_list.selected], skin_list.get_item_text(skin_list.selected) if skin_list.selected >= 0 else "base"]
+	var folder: String = tracks[track_list.selected].folder
+	var solo := SOLO_TRACKS.has(_track_section.to_lower().trim_suffix(" parameters"))
 
-	# Every grid car is simulated; only yours has the handbrake off.
+	# The original's grid: opponents in positions 0-10, you at the back.
+	# Each entry: [car dict, paint job, AI slot or -1 for you].
+	var lineup: Array = []
+	if not solo:
+		for e in RaceLineup.build(game, _difficulty, player_entry[1]):
+			if lineup.size() >= grid.size() - 1:
+				break
+			var ci := _index_of(cars, "name", e.car)
+			if ci >= 0:
+				var skin: String = e.character if game.list_skins(cars[ci].folder).has(e.character) else "base"
+				lineup.append([cars[ci], skin, e.slot])
+	_player_index = lineup.size()
+	lineup.append([player_entry[0], player_entry[1], -1])
+
+	if world:
+		world.clear()
 	world = PhysicsWorld.new()
 	world.track = collision
 	player = null
 	car_nodes.clear()
-	var raw := StartGrid.load_raw(game.data, tracks[track_list.selected].folder)
+	var raw := StartGrid.load_raw(game.data, folder)
 	for i in mini(grid.size(), lineup.size()):
 		var car := car_builder.build(game, lineup[i][0], lineup[i][1])
 		if car == null:
 			continue
 		var setup := VehicleSetup.load(game, lineup[i][0].folder, _track_section)
 		var v := PhysicsVehicle.new(setup, collision, raw[i].pos, raw[i].rot, raw[i].suspension)
-		v.start_race()
-		if i == 0:
+		if lineup[i][2] < 0:
 			player = v
+			_player_index = world.vehicles.size()
 		else:
-			v.hand_brakes = 1.0
+			var brain := AIDriverData.load(game.data, folder, _difficulty, lineup[i][2])
+			if brain:
+				var ai := AIDriver.new(brain, v)
+				ai.is_speedway = _track_section.to_lower().begins_with("speedway")
+				ai.is_mineshaft = _track_section.to_lower().begins_with("mineshaft")
 		world.add(v)
 		car_nodes.append(car)
 		grid_root.add_child(car)
@@ -239,6 +302,8 @@ func _build_grid() -> void:
 		car.reset_physics_interpolation()
 	_physics_steps = 0
 	_chase_ready = false
+	if _drive_seconds > 0.0:
+		world.start_race()
 
 
 func _apply_car_pose(i: int) -> void:
@@ -252,6 +317,9 @@ func _apply_car_pose(i: int) -> void:
 func _physics_process(_delta: float) -> void:
 	if world == null or player == null:
 		return
+	var t := _physics_steps / float(PhysicsWorld.STEP_HZ)
+	if not world.race_on and t >= _go_at:
+		world.start_race()
 	if _drive_seconds > 0.0:
 		player.throttle = 1.0
 		var steering := _physics_steps > _drive_seconds * 30.0
@@ -323,14 +391,25 @@ func _gear_name() -> String:
 
 
 func _reset_player() -> void:
-	player.reposition_to_start()
-	player.start_race()
-	_apply_car_pose(0)
-	car_nodes[0].reset_physics_interpolation()
-	_chase_ready = false
+	_build_grid()
+
+
+func _countdown_text() -> String:
+	if world == null:
+		return ""
+	var t := _physics_steps / float(PhysicsWorld.STEP_HZ)
+	if t < _ready_at or (world.race_on and t < _go_at):
+		return ""   # not yet, or the countdown was skipped
+	if t < _set_at:
+		return "Ready"
+	if t < _go_at:
+		return "Set"
+	if t < _go_at + _go_shown_for:
+		return "Go!"
+	return ""
 
 func _camera_to_pole(high := false) -> void:
-	var t := grid[0]
+	var t := grid[mini(_player_index, grid.size() - 1)]
 	var back := t.basis.z.normalized()  # cars face -Z
 	var up := t.basis.y.normalized()
 	camera.position = t.origin + (back * 40.0 + up * 70.0 if high else back * 26.0 + up * 9.0)
@@ -396,6 +475,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if player:
 		hud.text = "%3d   gear %s   %4.0f rpm" % [roundi(player.speedometer()), _gear_name(), player.engine.rpm]
+		countdown_label.text = _countdown_text()
 	if _camera_mode == "chase" and not car_nodes.is_empty():
 		_update_chase_camera(delta)
 		return
@@ -414,7 +494,7 @@ func _process(delta: float) -> void:
 ## Follows your car from behind and above, staying level with the world so
 ## the camera doesn't roll with the body.
 func _update_chase_camera(delta: float) -> void:
-	var t := car_nodes[0].get_global_transform_interpolated()
+	var t := car_nodes[_player_index].get_global_transform_interpolated()
 	var fwd := -t.basis.z
 	fwd.y = 0.0
 	if fwd.length_squared() < 0.0001:
@@ -435,6 +515,8 @@ func _take_screenshot_and_quit() -> void:
 		await get_tree().process_frame
 	if _drive_seconds > 0.0:
 		await get_tree().create_timer(_drive_seconds).timeout
+	if _wait_seconds > 0.0:
+		await get_tree().create_timer(_wait_seconds).timeout
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(_screenshot_path)

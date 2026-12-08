@@ -13,13 +13,14 @@ A project to modernise **Powerslide**, the late-1990s PC off-road racing game, s
 Built with [Godot 4.7](https://godotengine.org) (MIT licence) in GDScript. Open the folder in Godot, or run it from the command line:
 
 ```
-godot --path .                                   # test drive
+godot --path .                                   # quick race
 godot --path . -- --track=alpine --car=mustang --skin=pablo   # pick track, car and paint job
 godot --headless --path . --script res://tests/smoke_test.gd   # parse every track
 godot --headless --path . --script res://tests/physics_test.gd # drive on every track
+godot --headless --path . --script res://tests/ai_test.gd      # AI race on every race track
 ```
 
-Driving: arrow keys steer, accelerate and brake, Space is the handbrake, A/Z change gear (automatic box: Z twice for reverse), R restarts. F toggles a free camera (right mouse to look, WASD to move).
+Driving: arrow keys steer, accelerate and brake, Space is the handbrake, A/Z change gear (automatic box: Z twice for reverse), R restarts the race. F toggles a free camera (right mouse to look, WASD to move).
 
 Controller (any XInput/Xbox-layout pad): right trigger accelerates, left trigger brakes, left stick or d-pad steers (analog on the stick), A is the handbrake, RB/LB change gear, Y switches camera, Back restarts.
 
@@ -33,6 +34,7 @@ The game install is found automatically in the usual Steam folders. Otherwise pa
 - `scripts/formats/` readers for the original file formats: `.pf` archives, `.de2` meshes, `.tex` textures, `.str` settings
 - `scripts/track/` builds a Godot mesh for a track, reads the start grid, plus the viewer
 - `scripts/car/` builds a car (body, four wheels, driver paint job)
+- `scripts/ai/` the original opponents: per-driver neural networks following each track's racing lines, and the original grid lineups per difficulty
 - `scripts/physics/` the original game's physics: track collision and surface types, car tuning, wheels and suspension, engine and gearbox, car-to-car bumps and slipstream
 - `scripts/core/` finds the game install, opens its archives and settings, converts coordinates
 - `tests/` headless checks against the real install
@@ -42,8 +44,9 @@ The game install is found automatically in the usual Steam folders. Otherwise pa
 - `.pf` archive reader, `.de2` mesh reader and `.tex` texture decoder work for all 13 track meshes in `data.pf`.
 - All 12 cars build with their wheels and every driver paint job.
 - Viewer: pick a track and see the full 12-car starting grid from the original start positions. The pole car and its paint job are picked in the UI; the rest of the grid uses the game's drivers.
-- Physics: the original car physics at its fixed 60 steps a second, with each car's own tuning, splines and per-surface grip. You drive the pole car with a chase camera; the other cars are simulated but sit on the handbrake until there is AI. All 12 cars take about 2 ms per step.
+- Physics: the original car physics at its fixed 60 steps a second, with each car's own tuning, splines and per-surface grip. All 12 cars take about 2 ms per step.
+- AI opponents: 11 opponents driven by the original game's AI data (easy, medium, hard or insane), with its grid lineups and Ready / Set / Go start. You start at the back, as in the original. Their lap pace matches the original's default lap-record table. Stunt, Luge and both Fox and Hound tracks are solo tracks, as in the original.
 
 ## Credits
 
-The file format readers and the physics are ported from [powerslideremake](https://github.com/dm999/powerslideremake) by Dmitry Polubotko, MIT licence, (c) 2024. Powerslide is (c) Ratbag Games / GT Interactive; this project contains none of its assets.
+The file format readers, physics and AI are ported from [powerslideremake](https://github.com/dm999/powerslideremake) by Dmitry Polubotko, MIT licence, (c) 2024. Powerslide is (c) Ratbag Games / GT Interactive; this project contains none of its assets.

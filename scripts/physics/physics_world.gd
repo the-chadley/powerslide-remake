@@ -22,14 +22,44 @@ func add(v: PhysicsVehicle) -> void:
 		collision_vdv = v.setup.collision_vdv
 
 
+## False until the lights go green; cars sit still on the grid until then.
+var race_on := false
+## Physics steps since the start.
+var after_start := 0
+
+
+## Breaks the vehicle <-> AI reference cycles so everything can be freed.
+func clear() -> void:
+	for v in vehicles:
+		v.ai = null
+		v.world_cars = []
+	vehicles.clear()
+
+
+## Green light: every car is released at once.
+func start_race() -> void:
+	race_on = true
+	after_start = 0
+	for v in vehicles:
+		v.start_race()
+
+
 func step() -> void:
 	for v in vehicles:
+		v.world_cars = vehicles
+		v.world_race_on = race_on
+		v.world_after_start = after_start
 		v.time_step()
-	for v in vehicles:
-		if v.race_started:
-			_car_collisions(v)
-	for v in vehicles:
-		_slip_stream(v)
+	if race_on:
+		for v in vehicles:
+			if v.race_started:
+				_car_collisions(v)
+		for v in vehicles:
+			_slip_stream(v)
+		after_start += 1
+	else:
+		for v in vehicles:
+			v.hold_on_grid()
 
 
 func _car_collisions(a: PhysicsVehicle) -> void:
