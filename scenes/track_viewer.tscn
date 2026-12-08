@@ -69,4 +69,4 @@ text = "Loading..."
 [node name="Help" type="Label" parent="UI/Panel/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.8, 0.8, 0.8, 1)
-text = "Arrows: drive   Space: handbrake   A/Z: gear up/down   R: restart   T: back on track   V: change view\nController: RT/LT throttle/brake, stick steer, A handbrake, X back on track, RB/LB gears, Y view, Back restart\nF: free camera (right mouse look, WASD move, Q/E down/up, Shift fast)   L: lighting   M: music on/off   F1: dashboard"
+text = "Arrows: drive   Space: handbrake   A/Z: gear up/down   R: restart   T: back on track   V: change view\nController: RT/LT throttle/brake, stick steer, A handbrake, X back on track, RB/LB gears, Y view, Back restart\nF: free camera (right mouse look, WASD move, Q/E down/up, Shift fast)   L: lighting   M: music on/off   F1: HUD (modern / original dash / off)   Tab: this menu"

@@ -27,6 +27,11 @@ var player_finished_at := -1.0
 var messages: Array[String] = []
 var race_time := 0.0
 
+## For time gaps: per car, the race time it reached each 1/GAP_BUCKETS of
+## a lap (index = laps done x GAP_BUCKETS + way round).
+const GAP_BUCKETS := 100
+var _reached_at: Array[PackedFloat32Array] = []
+
 var _steps := 0
 
 
@@ -36,6 +41,7 @@ func _init(track: LapTrack, cars: Array[PhysicsVehicle], player: int, lap_count:
 	player_index = player
 	for v in cars:
 		trackers.append(LapTracker.new(track))
+		_reached_at.append(PackedFloat32Array())
 	positions.resize(cars.size())
 	for i in cars.size():
 		positions[i] = i + 1
@@ -50,6 +56,12 @@ func step() -> void:
 		if t.finish_time >= 0.0 and i != player_index:
 			continue   # an opponent that has finished keeps driving, untimed
 		t.step(vehicles[i].pos, race_time)
+		var reached := _reached_at[i]
+		var b := _bucket(i)
+		if reached.size() <= b:
+			while reached.size() <= b:
+				reached.append(race_time)
+			_reached_at[i] = reached
 		if not t.lap_completed:
 			continue
 		var done := t.lap - 1
@@ -80,6 +92,32 @@ func _rank() -> void:
 		return ta.lap_position > tb.lap_position)
 	for k in order.size():
 		positions[order[k]] = k + 1
+
+
+func _bucket(i: int) -> int:
+	return maxi(int(trackers[i].progress() * GAP_BUCKETS), 0)
+
+
+## Seconds between car i and the player: positive when i is ahead (how long
+## ago it was where the player is now), negative when behind. NAN if unknown.
+func gap_to_player(i: int) -> float:
+	if i == player_index:
+		return 0.0
+	if positions[i] < positions[player_index]:
+		var b := _bucket(player_index)
+		var a := _reached_at[i]
+		return race_time - a[b] if b < a.size() else NAN
+	var bi := _bucket(i)
+	var p := _reached_at[player_index]
+	return -(race_time - p[bi]) if bi < p.size() else NAN
+
+
+## Car index at a 1-based position, or -1.
+func car_at(position: int) -> int:
+	for i in positions.size():
+		if positions[i] == position:
+			return i
+	return -1
 
 
 func player() -> LapTracker:

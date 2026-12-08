@@ -13,7 +13,9 @@ extends Node3D
 ## look, WASD to move, Q/E down/up, Shift faster, wheel changes speed).
 ## V (controller Y) cycles the original's four views: bumper, chase low,
 ## chase and chase close. L toggles lighting mode, C puts the free camera
-## behind your car. F1 shows or hides the dashboard.
+## behind your car. F1 cycles the HUD: modern (the original dash strip
+## only in the bumper view), the original dash in every view, or off.
+## The track and car menu hides when the lights go green; Tab shows it.
 ##
 ## The race runs the track's number of laps (powerslide.str "num laps").
 ## Once you are over the line the camera moves to the track's finish camera,
@@ -66,6 +68,12 @@ var audio: RaceAudio
 var lap_track: LapTrack
 var race: RaceProgress
 var race_hud: RaceHud
+var modern_hud: ModernHud
+## 0 modern, 1 original dash, 2 off.
+var hud_mode := 0
+const HUD_MODES := ["Modern HUD", "Original dash", "HUD off"]
+## Tab keeps the menu up through the race.
+var _menu_pinned := false
 var results: RaceResults
 ## Each car's driver and car name, in world.vehicles order.
 var car_drivers: Array[String] = []
@@ -192,6 +200,9 @@ func _ready() -> void:
 	race_hud = RaceHud.new()
 	$UI.add_child(race_hud)
 	$UI.move_child(race_hud, 0)
+	modern_hud = ModernHud.new()
+	$UI.add_child(modern_hud)
+	$UI.move_child(modern_hud, 0)
 	results = RaceResults.new()
 	$UI.add_child(results)
 
@@ -369,8 +380,13 @@ func _build_grid() -> void:
 			_laps_override if _laps_override > 0 else int(game.settings.get_string(_track_section, "num laps", "3")))
 	_finish_handled = false
 	results.visible = false
+	$UI/Panel.visible = true
 	race_hud.setup(game, car_drivers[_player_index] if _player_index < car_drivers.size() else "frantic", car_drivers, _track_section)
 	race_hud.set_race(player, race)
+	var names: Array[String] = []
+	for d in car_drivers:
+		names.append(d.capitalize())
+	modern_hud.setup(player, race, lap_track, names)
 	if _autopilot:
 		_give_player_to_ai()
 	if _drive_seconds > 0.0:
@@ -394,6 +410,8 @@ func _exit_tree() -> void:
 	race = null
 	if race_hud:
 		race_hud.set_race(null, null)
+	if modern_hud:
+		modern_hud.setup(null, null, null, [])
 	if world:
 		world.clear()
 		world = null
@@ -414,6 +432,8 @@ func _physics_process(_delta: float) -> void:
 	var t := _physics_steps / float(PhysicsWorld.STEP_HZ)
 	if not world.race_on and t >= _go_at:
 		world.start_race()
+	if world.race_on and $UI/Panel.visible and not _menu_pinned:
+		$UI/Panel.visible = false
 	if player.ai != null:
 		pass   # over the line: the AI drives your car on
 	elif _drive_seconds > 0.0 and not _autopilot:
@@ -640,8 +660,13 @@ func _unhandled_input(event: InputEvent) -> void:
 					player.recovery.request()
 			KEY_M:
 				audio.toggle_music()
+			KEY_TAB:
+				$UI/Panel.visible = not $UI/Panel.visible
+				_menu_pinned = $UI/Panel.visible
 			KEY_F1:
-				race_hud.toggle()
+				hud_mode = (hud_mode + 1) % HUD_MODES.size()
+				_recovery_note = HUD_MODES[hud_mode]
+				_recovery_note_until = Time.get_ticks_msec() + 1200
 			KEY_ENTER, KEY_KP_ENTER:
 				if _finish_handled:
 					_show_results()
@@ -649,7 +674,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	if player:
-		hud.visible = not race_hud.dash_visible
+		var bumper := _camera_mode == "chase" and race_cam.view == RaceCamera.View.BUMPER
+		race_hud.dash_visible = hud_mode == 1 or (hud_mode == 0 and bumper)
+		modern_hud.visible = hud_mode == 0 and not bumper
+		hud.visible = false
 		hud.text = "%3d   gear %s   %4.0f rpm      %s" % [roundi(player.speedometer()), _gear_name(), player.engine.rpm,
 			RaceCamera.VIEW_NAMES[race_cam.view] if _camera_mode == "chase" else "Free camera"]
 		countdown_label.text = _countdown_text()

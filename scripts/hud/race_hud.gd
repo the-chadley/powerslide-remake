@@ -156,7 +156,7 @@ func _draw() -> void:
 	# Newest on top. The original puts these top left, where this build has
 	# its track and car menu, so they sit top centre.
 	for i in _messages.size():
-		var at := Vector2(0, vh * 0.1 + (fs + 4) * i)
+		var at := Vector2(0, vh * 0.2 + (fs + 4) * i)
 		draw_string_outline(font, at, _messages[i], HORIZONTAL_ALIGNMENT_CENTER, vw, fs, 4, Color.BLACK)
 		draw_string(font, at, _messages[i], HORIZONTAL_ALIGNMENT_CENTER, vw, fs, _message_colour)
 

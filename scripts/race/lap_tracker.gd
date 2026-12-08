@@ -67,6 +67,11 @@ func step(car_pos: Vector3, now: float) -> void:
 	_lap_time(seg, now)
 
 
+## The lap-line segment the car was last matched to.
+func segment() -> int:
+	return _seg
+
+
 ## Laps done plus the way round this one: a single number to rank by.
 func progress() -> float:
 	return lap + lap_position
