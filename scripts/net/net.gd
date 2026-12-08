@@ -30,12 +30,12 @@ signal finished_received(index: int, total: float, best: float)
 signal fox_received(state: Dictionary)
 signal left_race(index: int)
 
-const PORT := 27410
-const DISCOVERY_PORT := 27411
+const PORT := NetLink.PORT
+const DISCOVERY_PORT := NetLink.DISCOVERY_PORT
 ## Bump when anything sent over the network, or the physics, changes.
 const PROTOCOL := 1
-const MAX_PLAYERS := 12
-const MAX_CARS := 12
+const MAX_PLAYERS := NetLink.MAX_PLAYERS
+const MAX_CARS := NetLink.MAX_CARS
 const ANNOUNCE := "PSREMAKE"
 const RACE_SCENE := "res://scenes/track_viewer.tscn"
 

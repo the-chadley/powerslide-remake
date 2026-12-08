@@ -66,6 +66,10 @@ static var camera := 2                # RaceCamera.View, default Chase
 static var pause_on_focus_loss := true
 ## The original's locked tracks, cars and difficulties (scripts/core/unlocks.gd).
 static var original_unlocks := false
+## Multiplayer: the last address joined, and your car and driver there.
+static var net_address := ""
+static var net_car := "feral max"
+static var net_driver := ""
 static var window_mode := 0
 static var window_size := Vector2i(1600, 900)
 static var vsync := true
@@ -92,6 +96,9 @@ static func ensure_loaded() -> void:
 	camera = _cfg.get_value("game", "camera", camera)
 	pause_on_focus_loss = _cfg.get_value("game", "pause_on_focus_loss", pause_on_focus_loss)
 	original_unlocks = _cfg.get_value("game", "original_unlocks", original_unlocks)
+	net_address = _cfg.get_value("net", "address", net_address)
+	net_car = _cfg.get_value("net", "car", net_car)
+	net_driver = _cfg.get_value("net", "driver", net_driver)
 	window_mode = _cfg.get_value("display", "window_mode", window_mode)
 	window_size = _cfg.get_value("display", "window_size", window_size)
 	vsync = _cfg.get_value("display", "vsync", vsync)
@@ -116,6 +123,9 @@ static func save() -> void:
 	_cfg.set_value("game", "camera", camera)
 	_cfg.set_value("game", "pause_on_focus_loss", pause_on_focus_loss)
 	_cfg.set_value("game", "original_unlocks", original_unlocks)
+	_cfg.set_value("net", "address", net_address)
+	_cfg.set_value("net", "car", net_car)
+	_cfg.set_value("net", "driver", net_driver)
 	_cfg.set_value("display", "window_mode", window_mode)
 	_cfg.set_value("display", "window_size", window_size)
 	_cfg.set_value("display", "vsync", vsync)

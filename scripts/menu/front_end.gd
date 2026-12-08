@@ -110,6 +110,7 @@ var _down: AudioStreamPlayer
 var _music: AudioStreamPlayer
 var _menu_input: MenuInput
 var _options: OptionsMenu
+var _net_menu: NetMenu
 
 
 func _ready() -> void:
@@ -153,6 +154,15 @@ func _ready() -> void:
 	_options.closed.connect(func() -> void:
 		_menu_input.set_deferred("enabled", true))
 	add_child(_options)
+	_net_menu = NetMenu.new()
+	_net_menu.game = game
+	_net_menu.drivers_for = _drivers_for
+	_net_menu.car_title = func(f: String) -> String: return CAR_ART.get(f.to_lower(), [f.capitalize()])[0]
+	_net_menu.driver_title = func(d: String) -> String: return DRIVER_NAMES.get(d, [d.capitalize()])[0]
+	_net_menu.set_sounds(_over.stream, _down.stream)
+	_net_menu.closed.connect(func() -> void:
+		_menu_input.set_deferred("enabled", true))
+	add_child(_net_menu)
 	_restore()
 	grab_focus()
 	_debug_args()
@@ -163,6 +173,10 @@ func _debug_args() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--menu-step="):
 			var want := arg.trim_prefix("--menu-step=").to_lower()
+			if want == "net":
+				_go(Step.MODE)
+				open_net()
+				continue
 			if want.begins_with("options"):
 				# --menu-step=options or options2 (the tab, from 0).
 				_go(Step.MODE)
@@ -225,6 +239,12 @@ func _restore() -> void:
 		_go(Step.TITLE)
 		return
 	_mode = m.get("mode", "single")
+	if _mode == "net":
+		_mode = "single"
+		_go(Step.MODE)
+		if NetLink.n().active:
+			open_net.call_deferred()
+		return
 	_difficulty = m.get("difficulty", 1)
 	_laps = m.get("laps", {})
 	_sel = m.get("sel", {}).duplicate()
@@ -324,6 +344,8 @@ func _build_items(step: Step) -> Array[Dictionary]:
 				"desc": "Just you and the clock. Set your best lap with no one in the way."})
 			out.append({"key": "fox", "name": "Fox and Hounds", "strip": "fox.bmp", "frames": 4, "enabled": true,
 				"desc": "One car is the fox and the rest chase it. Touch the fox to take its place; the first to spend the set time as the fox wins. The original played it between people only; here three AI hounds join you."})
+			out.append({"key": "net", "name": "Multiplayer", "strip": "race.bmp", "frames": 4, "enabled": true,
+				"desc": "Race or play Fox and Hounds with friends over your network, or over the internet with Tailscale or an open port. One of you hosts; everyone needs their own copy of Powerslide."})
 			out.append({"key": "options", "name": "Options", "strip": "option.bmp", "frames": 4, "enabled": true,
 				"desc": "Controls, sound, display and HUD settings. Also in the pause menu during a race."})
 			out.append({"key": "exit", "name": "Exit", "strip": "exit.bmp", "frames": 4, "enabled": true,
@@ -425,6 +447,8 @@ func _pick() -> void:
 					get_tree().quit()
 				"options":
 					open_options()
+				"net":
+					open_net()
 				"champ":
 					_mode = "champ"
 					_champ = Championship.current()
@@ -472,6 +496,11 @@ func _pick() -> void:
 				_go(Step.MODE)
 			else:
 				_start_champ_race()
+
+
+func open_net() -> void:
+	_menu_input.enabled = false
+	_net_menu.open()
 
 
 func open_options() -> void:
@@ -544,7 +573,7 @@ func _start_race(driver: String) -> void:
 # --- Input -------------------------------------------------------------
 
 func _gui_input(event: InputEvent) -> void:
-	if _loading or _error != "" or (_options and _options.is_open()):
+	if _loading or _error != "" or (_options and _options.is_open()) or (_net_menu and _net_menu.is_open()):
 		return
 	if event is InputEventMouseMotion:
 		var p := _to_stage((event as InputEventMouseMotion).position)
@@ -577,7 +606,7 @@ func _gui_input(event: InputEvent) -> void:
 ## Keyboard and controller, through MenuInput (stick and d-pad repeat
 ## one card at a time; nothing depends on GUI focus).
 func _on_command(cmd: String) -> void:
-	if _loading or _error != "" or _options.is_open():
+	if _loading or _error != "" or _options.is_open() or _net_menu.is_open():
 		return
 	if _step == Step.TITLE:
 		if cmd in ["accept", "start"]:

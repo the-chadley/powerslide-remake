@@ -209,13 +209,13 @@ func _ready() -> void:
 		_time_trial = RaceConfig.time_trial
 		_championship = RaceConfig.championship
 		_fox_minutes = RaceConfig.fox_minutes
-		_net = RaceConfig.net and Net.active
+		_net = RaceConfig.net and NetLink.n().active
 	if _net:
-		Net.state_received.connect(_on_net_state)
-		Net.finished_received.connect(_on_net_finished)
-		Net.fox_received.connect(_on_net_fox)
-		Net.left_race.connect(_on_net_left)
-		Net.ended.connect(_on_net_ended)
+		NetLink.n().state_received.connect(_on_net_state)
+		NetLink.n().finished_received.connect(_on_net_finished)
+		NetLink.n().fox_received.connect(_on_net_fox)
+		NetLink.n().left_race.connect(_on_net_left)
+		NetLink.n().ended.connect(_on_net_ended)
 
 	var crud := StrSettings.from_archive(game.store, "data/misc/racecrud.str")
 	if crud:
@@ -323,7 +323,7 @@ func _ready() -> void:
 	if not tracks.is_empty():
 		_load_track()
 	if _net:
-		Net.loaded()
+		NetLink.n().loaded()
 
 	if _screenshot_path != "":
 		_take_screenshot_and_quit.call_deferred()
@@ -418,9 +418,9 @@ func _build_grid() -> void:
 	if _net:
 		solo = false
 		_net_names.clear()
-		var me := Net.my_index()
-		for k in Net.grid.size():
-			var e: Dictionary = Net.grid[k]
+		var me: int = NetLink.n().my_index()
+		for k in NetLink.n().grid.size():
+			var e: Dictionary = NetLink.n().grid[k]
 			var ci := maxi(_index_of(cars, "name", e.car), 0)
 			var skin: String = e.skin if game.list_skins(cars[ci].folder).has(String(e.skin)) else "base"
 			var slot: int = e.slot if e.id == 0 else (-1 if k == me else -2)
@@ -449,9 +449,9 @@ func _build_grid() -> void:
 	var fox_rng := _results_rng
 	if _net:
 		fox_rng = RandomNumberGenerator.new()
-		fox_rng.seed = int(Net.get_meta("fox_seed", 0))
+		fox_rng.seed = int(NetLink.n().get_meta("fox_seed", 0))
 	fox = FoxHounds.new(count, _fox_minutes * 60.0, fox_rng) if fox_mode else null
-	if fox and _net and not Net.is_host:
+	if fox and _net and not NetLink.n().is_host:
 		fox.follower = true
 	_net_cars.clear()
 	_net_sent_finish.clear()
@@ -477,7 +477,7 @@ func _build_grid() -> void:
 		if lineup[i][2] == -1:
 			player = v
 			_player_index = world.vehicles.size()
-		elif lineup[i][2] == -2 or (_net and not Net.is_host):
+		elif lineup[i][2] == -2 or (_net and not NetLink.n().is_host):
 			_net_cars[world.vehicles.size()] = NetCar.new(v)
 		else:
 			var brain := AIDriverData.load(game.data, folder, _difficulty, lineup[i][2])
@@ -565,7 +565,7 @@ func _apply_car_pose(i: int) -> void:
 func _physics_process(_delta: float) -> void:
 	if world == null or player == null:
 		return
-	if _net and not Net.go:
+	if _net and not NetLink.n().go:
 		# Everyone loads at their own pace; the lights wait for the host.
 		world.step()
 		for i in world.vehicles.size():
@@ -713,8 +713,8 @@ func _play_music() -> void:
 func _net_send() -> void:
 	var step := world.after_start
 	if step % 2 == 0:
-		Net.send_state(_player_index, step, NetCar.pack(player))
-		if Net.is_host:
+		NetLink.n().send_state(_player_index, step, NetCar.pack(player))
+		if NetLink.n().is_host:
 			var idx := PackedInt32Array()
 			var states := []
 			for i in world.vehicles.size():
@@ -722,19 +722,19 @@ func _net_send() -> void:
 					idx.append(i)
 					states.append(NetCar.pack(world.vehicles[i]))
 			if not idx.is_empty():
-				Net.send_ai_states(step, idx, states)
+				NetLink.n().send_ai_states(step, idx, states)
 	if race:
 		# Race times as each car this machine drives crosses the line.
 		for i in race.trackers.size():
 			if _net_cars.has(i) or _net_sent_finish.has(i) or race.trackers[i].finish_time < 0.0:
 				continue
-			if i != _player_index and not Net.is_host:
+			if i != _player_index and not NetLink.n().is_host:
 				continue
 			_net_sent_finish[i] = true
-			Net.send_finished(i, race.trackers[i].finish_time, race.trackers[i].best_lap_time)
-	if fox and Net.is_host and (fox.fox != _fox_was or step - _fox_sent_at >= 30 or fox.is_over()):
+			NetLink.n().send_finished(i, race.trackers[i].finish_time, race.trackers[i].best_lap_time)
+	if fox and NetLink.n().is_host and (fox.fox != _fox_was or step - _fox_sent_at >= 30 or fox.is_over()):
 		_fox_sent_at = step
-		Net.send_fox(fox.to_dict())
+		NetLink.n().send_fox(fox.to_dict())
 
 
 ## Tests (tests/net_test.gd): with --net-report, once every player's car
@@ -750,8 +750,8 @@ func _net_report_check() -> void:
 		_report_from = Time.get_ticks_msec()
 	var done := true
 	if race:
-		for k in Net.grid.size():
-			if Net.grid[k].id != 0 and race.trackers[k].finish_time < 0.0:
+		for k in NetLink.n().grid.size():
+			if NetLink.n().grid[k].id != 0 and race.trackers[k].finish_time < 0.0:
 				done = false
 	if not done and Time.get_ticks_msec() - _report_from < 120000:
 		return
@@ -760,7 +760,7 @@ func _net_report_check() -> void:
 		var t: LapTracker = race.trackers[i] if race else null
 		cars_seen.append({"name": _display_names()[i], "remote": _net_cars.has(i), "pos": [world.vehicles[i].pos.x, world.vehicles[i].pos.z],
 			"finish": t.finish_time if t else -1.0, "lap": t.lap if t else 0})
-	var rep := {"me": _player_index, "host": Net.is_host, "cars": cars_seen}
+	var rep := {"me": _player_index, "host": NetLink.n().is_host, "cars": cars_seen}
 	if fox:
 		rep.fox = fox.to_dict()
 		rep.fox.fox_time = Array(fox.fox_time)
@@ -902,7 +902,7 @@ func _give_player_to_ai() -> void:
 func _to_menu() -> void:
 	get_tree().paused = false
 	if RaceConfig.net:
-		Net.end_race()
+		NetLink.n().end_race()
 		RaceConfig.net = false
 		RaceConfig.menu_state = {"mode": "net"}
 	get_tree().change_scene_to_file("res://scenes/front_end.tscn")
@@ -981,7 +981,7 @@ func _countdown_stage() -> int:
 func _countdown_text() -> String:
 	if world == null:
 		return ""
-	if _net and not Net.go:
+	if _net and not NetLink.n().go:
 		return "Waiting for the other players"
 	var t := _physics_steps / float(PhysicsWorld.STEP_HZ)
 	if t < _ready_at or (world.race_on and t < _go_at):
