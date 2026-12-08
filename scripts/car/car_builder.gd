@@ -11,13 +11,9 @@ extends RefCounted
 ## value, rear wheels the second.
 
 const BODY_PART := 4
-## Part index -> [is_front, is_left] for the four wheels.
-const WHEEL_PARTS := {
-	3: [false, false],
-	2: [false, true],
-	1: [true, false],
-	0: [true, true],
-}
+## Mesh part for each wheel, in physics order: rear right, rear left,
+## front right, front left. Nodes are named Wheel0..Wheel3 in this order.
+const WHEEL_PARTS := [3, 2, 1, 0]
 
 var _mesh_cache: Dictionary = {}
 var _texture_cache: Dictionary = {}
@@ -36,12 +32,6 @@ func build(game: GameData, car: Dictionary, skin: String) -> Node3D:
 
 	var mat := _make_material(game, car, skin)
 
-	var body := MeshInstance3D.new()
-	body.name = "Body"
-	body.mesh = meshes[BODY_PART]
-	body.material_override = mat
-	root.add_child(body)
-
 	var cog := Vector3.ZERO
 	var front := Vector3.ZERO
 	var back := Vector3.ZERO
@@ -50,17 +40,22 @@ func build(game: GameData, car: Dictionary, skin: String) -> Node3D:
 		front = params.get_vector3("", "wheelbase front")
 		back = params.get_vector3("", "wheelbase back")
 
-	for part: int in WHEEL_PARTS:
-		var is_front: bool = WHEEL_PARTS[part][0]
-		var is_left: bool = WHEEL_PARTS[part][1]
-		var base := front if is_front else back
-		if is_left:
-			base.x = -base.x
+	# Resting layout: the body mesh is centred on the centre of gravity, the
+	# wheel positions are given relative to it.
+	var body := MeshInstance3D.new()
+	body.name = "Body"
+	body.mesh = meshes[BODY_PART]
+	body.material_override = mat
+	body.position = Coords.position(-cog)
+	root.add_child(body)
+
+	var offsets := [back, Vector3(-back.x, back.y, back.z), front, Vector3(-front.x, front.y, front.z)]
+	for i in 4:
 		var wheel := MeshInstance3D.new()
-		wheel.name = ("Front" if is_front else "Rear") + ("Left" if is_left else "Right") + "Wheel"
-		wheel.mesh = meshes[part]
+		wheel.name = "Wheel%d" % i
+		wheel.mesh = meshes[WHEEL_PARTS[i]]
 		wheel.material_override = mat
-		wheel.position = Coords.position(base - cog)
+		wheel.position = Coords.position(offsets[i] - cog)
 		root.add_child(wheel)
 	return root
 

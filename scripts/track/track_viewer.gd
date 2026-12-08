@@ -1,17 +1,21 @@
 extends Node3D
-## Track and car viewer: pick a track, see the full 12-car starting grid, and
-## fly around it. The front car uses the car and paint job picked in the UI;
-## the rest of the grid uses the game's drivers and their own paint jobs.
+## Track viewer and test drive: pick a track and car, then drive it with the
+## original game's physics. The pole car is yours; the rest of the grid uses
+## the game's drivers and paint jobs and waits on the handbrake (no AI yet).
 ##
-## Controls: hold right mouse to look, WASD to move, Q/E down/up,
-## Shift faster, mouse wheel changes speed, L toggles lighting mode,
-## C returns the camera to the front car.
+## Driving: arrows steer, throttle and brake, Space handbrake, A/Z gear
+## up/down (automatic box: Z twice for reverse), R back to the start.
+## F switches between the chase camera and a free camera (right mouse to
+## look, WASD to move, Q/E down/up, Shift faster, wheel changes speed).
+## L toggles lighting mode, C puts the free camera behind your car.
 ##
 ## Command line (after "--"):
 ##   --track=<folder>        open this track, e.g. --track=desert
-##   --car=<car name>        front car, e.g. --car=mustang
+##   --car=<car name>        your car, e.g. --car=mustang
 ##   --skin=<driver>         its paint job, e.g. --skin=pablo
-##   --camera=<grid|high|overview>  starting camera
+##   --camera=<chase|grid|high|overview>  starting camera
+##   --drive=<seconds>       hold the throttle this long before a screenshot
+##   --steer=<left|right>    and steer while doing so (from halfway)
 ##   --screenshot=<png path> save a screenshot after loading, then quit
 ##   --powerslide-dir=<path> game install folder
 
@@ -30,7 +34,20 @@ var speed := 40.0
 var _yaw := 0.0
 var _pitch := 0.0
 var _screenshot_path := ""
-var _camera_mode := "grid"
+var _camera_mode := "chase"
+var _drive_seconds := 0.0
+var _auto_steer := ""
+
+# Physics.
+var collision: TrackCollision
+var world: PhysicsWorld
+var player: PhysicsVehicle
+var car_nodes: Array[Node3D] = []
+var _track_section := ""
+var _physics_steps := 0
+var _chase_pos := Vector3.ZERO
+var _chase_ready := false
+var hud: Label
 
 @onready var camera: Camera3D = $Camera3D
 @onready var track_list: OptionButton = %TrackList
@@ -72,6 +89,24 @@ func _ready() -> void:
 			_camera_mode = arg.trim_prefix("--camera=")
 		elif arg.begins_with("--screenshot="):
 			_screenshot_path = arg.trim_prefix("--screenshot=")
+		elif arg.begins_with("--drive="):
+			_drive_seconds = float(arg.trim_prefix("--drive="))
+		elif arg.begins_with("--steer="):
+			_auto_steer = arg.trim_prefix("--steer=")
+
+	# Arrows and Space drive the car, so the menus must never hold focus.
+	for c: Control in [track_list, car_list, skin_list, light_button]:
+		c.focus_mode = Control.FOCUS_NONE
+
+	hud = Label.new()
+	hud.add_theme_font_size_override("font_size", 28)
+	hud.add_theme_color_override("font_outline_color", Color.BLACK)
+	hud.add_theme_constant_override("outline_size", 6)
+	hud.anchor_top = 1.0
+	hud.anchor_bottom = 1.0
+	hud.offset_left = 16
+	hud.offset_top = -56
+	$UI.add_child(hud)
 
 	car_list.select(maxi(0, _index_of(cars, "name", want_car)))
 	_fill_skins(want_skin)
@@ -134,10 +169,15 @@ func _load_track() -> void:
 	camera.far = maxf(aabb.size.length() * 2.0, 1000.0)
 	speed = clampf(aabb.size.length() / 40.0, 10.0, 500.0)
 
+	_track_section = t.section
+	collision = TrackCollision.new()
+	collision.init(DE2Mesh.parse(game.data.read_file("data/tracks/%s/%s" % [t.folder, t.de2])), game.data, t.folder)
 	grid = StartGrid.load(game.data, t.folder)
 	_build_grid()
 
-	if _camera_mode != "overview" and not grid.is_empty():
+	if _camera_mode == "chase":
+		_chase_ready = false
+	elif _camera_mode != "overview" and not grid.is_empty():
 		_camera_to_pole(_camera_mode == "high")
 	else:
 		var center := aabb.get_center()
@@ -171,13 +211,73 @@ func _build_grid() -> void:
 		if ci >= 0 and game.list_skins(cars[ci].folder).has(String(d.name).to_lower()):
 			lineup.append([cars[ci], String(d.name).to_lower()])
 
+	# Every grid car is simulated; only yours has the handbrake off.
+	world = PhysicsWorld.new()
+	world.track = collision
+	player = null
+	car_nodes.clear()
+	var raw := StartGrid.load_raw(game.data, tracks[track_list.selected].folder)
 	for i in mini(grid.size(), lineup.size()):
 		var car := car_builder.build(game, lineup[i][0], lineup[i][1])
 		if car == null:
 			continue
-		car.transform = grid[i]
+		var setup := VehicleSetup.load(game, lineup[i][0].folder, _track_section)
+		var v := PhysicsVehicle.new(setup, collision, raw[i].pos, raw[i].rot, raw[i].suspension)
+		v.start_race()
+		if i == 0:
+			player = v
+		else:
+			v.hand_brakes = 1.0
+		world.add(v)
+		car_nodes.append(car)
 		grid_root.add_child(car)
+		_apply_car_pose(world.vehicles.size() - 1)
+		car.reset_physics_interpolation()
+	_physics_steps = 0
+	_chase_ready = false
 
+
+func _apply_car_pose(i: int) -> void:
+	var v := world.vehicles[i]
+	var node := car_nodes[i]
+	node.transform = v.root_transform()
+	for q in 4:
+		(node.get_node("Wheel%d" % q) as Node3D).transform = v.wheel_local_transform(q)
+
+
+func _physics_process(_delta: float) -> void:
+	if world == null or player == null:
+		return
+	if _drive_seconds > 0.0:
+		player.throttle = 1.0
+		var steering := _physics_steps > _drive_seconds * 30.0
+		player.steer_left = steering and _auto_steer == "left"
+		player.steer_right = steering and _auto_steer == "right"
+	else:
+		player.throttle = 1.0 if Input.is_key_pressed(KEY_UP) else 0.0
+		player.brakes = 1.0 if Input.is_key_pressed(KEY_DOWN) else 0.0
+		player.hand_brakes = 1.0 if Input.is_key_pressed(KEY_SPACE) else 0.0
+		player.steer_left = Input.is_key_pressed(KEY_LEFT)
+		player.steer_right = Input.is_key_pressed(KEY_RIGHT)
+	world.step()
+	_physics_steps += 1
+	for i in world.vehicles.size():
+		_apply_car_pose(i)
+
+
+func _gear_name() -> String:
+	match player.engine.gear:
+		-1: return "R"
+		0: return "N"
+	return str(player.engine.gear)
+
+
+func _reset_player() -> void:
+	player.reposition_to_start()
+	player.start_race()
+	_apply_car_pose(0)
+	car_nodes[0].reset_physics_interpolation()
+	_chase_ready = false
 
 func _camera_to_pole(high := false) -> void:
 	var t := grid[0]
@@ -220,10 +320,30 @@ func _unhandled_input(event: InputEvent) -> void:
 				light_button.button_pressed = not light_button.button_pressed
 			KEY_C:
 				if not grid.is_empty():
+					_camera_mode = "free"
 					_camera_to_pole()
+			KEY_F:
+				_camera_mode = "free" if _camera_mode == "chase" else "chase"
+				_chase_ready = false
+				if _camera_mode == "free":
+					_sync_angles()
+			KEY_A:
+				if player and _camera_mode == "chase":
+					player.gear_up()
+			KEY_Z:
+				if player and _camera_mode == "chase":
+					player.gear_down()
+			KEY_R:
+				if player:
+					_reset_player()
 
 
 func _process(delta: float) -> void:
+	if player:
+		hud.text = "%3d   gear %s   %4.0f rpm" % [roundi(player.speedometer()), _gear_name(), player.engine.rpm]
+	if _camera_mode == "chase" and not car_nodes.is_empty():
+		_update_chase_camera(delta)
+		return
 	var dir := Vector3.ZERO
 	dir.z -= Input.get_action_strength("move_forward")
 	dir.z += Input.get_action_strength("move_back")
@@ -236,9 +356,30 @@ func _process(delta: float) -> void:
 		camera.translate(dir.normalized() * speed * mult * delta)
 
 
+## Follows your car from behind and above, staying level with the world so
+## the camera doesn't roll with the body.
+func _update_chase_camera(delta: float) -> void:
+	var t := car_nodes[0].get_global_transform_interpolated()
+	var fwd := -t.basis.z
+	fwd.y = 0.0
+	if fwd.length_squared() < 0.0001:
+		fwd = Vector3.FORWARD
+	fwd = fwd.normalized()
+	var target := t.origin - fwd * 26.0 + Vector3.UP * 9.0
+	if not _chase_ready:
+		_chase_pos = target
+		_chase_ready = true
+	else:
+		_chase_pos = _chase_pos.lerp(target, 1.0 - exp(-8.0 * delta))
+	camera.position = _chase_pos
+	camera.look_at(t.origin + fwd * 6.0 + Vector3.UP * 3.0)
+
+
 func _take_screenshot_and_quit() -> void:
 	for i in 10:
 		await get_tree().process_frame
+	if _drive_seconds > 0.0:
+		await get_tree().create_timer(_drive_seconds).timeout
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(_screenshot_path)

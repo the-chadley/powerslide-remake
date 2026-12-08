@@ -50,3 +50,8 @@ move_down={
 [rendering]
 
 anti_aliasing/quality/msaa_3d=2
+
+[physics]
+
+common/physics_ticks_per_second=60
+common/physics_interpolation=true

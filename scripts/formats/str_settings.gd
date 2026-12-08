@@ -36,6 +36,11 @@ func has_section(section: String) -> bool:
 	return sections.has(section.to_lower())
 
 
+func has_key(section: String, key: String) -> bool:
+	var sec: Dictionary = sections.get(section.to_lower(), {})
+	return sec.has(key.to_lower())
+
+
 func get_string(section: String, key: String, default: String = "") -> String:
 	var sec: Dictionary = sections.get(section.to_lower(), {})
 	return sec.get(key.to_lower(), default)

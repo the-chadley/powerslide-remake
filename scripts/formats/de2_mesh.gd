@@ -16,8 +16,13 @@ extends RefCounted
 ##   marker, u32 part count; per part (marker before every part but the first):
 ##           u32 is_main, u32 tri count,
 ##           per tri u16 v0 v1 v2, t0 t1 t2, flags, texture index
-##           then collision tree (skipped by the marker scan)
-##   2 markers, view hierarchy tree
+##           u32 has_tree; if set, the part's collision tree: f32[6] AABB,
+##           u16 child count, children (or s16 triangle index if none).
+##           Child nodes store their box compactly: f32 scale, u8[6] offsets
+##           from the parent's min corner, u16 child count, then children or
+##           an s16 triangle index.
+##   2 markers, view hierarchy: f32[6] AABB, u16 child count, children or
+##           an s16 part index
 ##   marker, u32 count, (u32 len, chars) texture paths
 ##   marker, u32 count, (u32 len, chars) terrain names
 ##   marker, u32 real part count; per real part u32 LOD count and
@@ -39,6 +44,17 @@ var terrain_names := PackedStringArray()
 ## For each logical part, the index into `parts` of its most detailed LOD.
 var highest_lod_parts := PackedInt32Array()
 var lights: Array = []
+## Collision trees (left-handed game space), flattened: one entry per node.
+## Children of a node are reached via col_first then col_next.
+var col_min := PackedVector3Array()
+var col_max := PackedVector3Array()
+var col_first := PackedInt32Array()
+var col_next := PackedInt32Array()
+var col_index := PackedInt32Array()   # triangle (part trees) or part (view tree), -1 if none
+## Per part: root node of its triangle tree, or -1.
+var part_tree_root := PackedInt32Array()
+## Root of the view hierarchy, whose leaves are part indices.
+var view_root := -1
 
 var _d: PackedByteArray
 var _p := 0
@@ -125,11 +141,12 @@ func _parse(bytes: PackedByteArray) -> bool:
 			tris[i] = _d.decode_u16(_p)
 			_p += 2
 		parts.append({"is_main": is_main, "tris": tris})
+		part_tree_root.append(_read_part_tree())
 
 	# View hierarchy: two markers, then a recursive AABB tree.
 	if not _find_marker() or not _find_marker():
 		return false
-	_skip_view_hierarchy()
+	view_root = _read_view_node()
 
 	if not _find_marker():
 		return false
@@ -155,15 +172,76 @@ func _parse(bytes: PackedByteArray) -> bool:
 	return true
 
 
-func _skip_view_hierarchy() -> void:
-	_p += 24  # AABB
-	var sub := _d.decode_u16(_p)
+func _new_node(mn: Vector3, mx: Vector3) -> int:
+	col_min.append(mn)
+	col_max.append(mx)
+	col_first.append(-1)
+	col_next.append(-1)
+	col_index.append(-1)
+	return col_min.size() - 1
+
+
+func _add_child(parent: int, child: int, last: int) -> void:
+	if last < 0:
+		col_first[parent] = child
+	else:
+		col_next[last] = child
+
+
+func _read_part_tree() -> int:
+	var has_tree := _u32()
+	if has_tree == 0:
+		return -1
+	var root := _new_node(Vector3(_f32(), _f32(), _f32()), Vector3(_f32(), _f32(), _f32()))
+	var count := _d.decode_u16(_p)
 	_p += 2
-	if sub == 0:
+	if count == 0:
+		col_index[root] = _d.decode_s16(_p)
 		_p += 2
 	else:
-		for i in sub:
-			_skip_view_hierarchy()
+		var last := -1
+		for i in count:
+			var c := _read_packed_node(col_min[root])
+			_add_child(root, c, last)
+			last = c
+	return root
+
+
+func _read_packed_node(parent_min: Vector3) -> int:
+	var scale := _f32()
+	var b := _d.slice(_p, _p + 6)
+	_p += 6
+	var node := _new_node(
+		parent_min + scale * Vector3(b[0], b[1], b[2]),
+		parent_min + scale * Vector3(b[3], b[4], b[5]))
+	var count := _d.decode_u16(_p)
+	_p += 2
+	if count == 0:
+		col_index[node] = _d.decode_s16(_p)
+		_p += 2
+	else:
+		var last := -1
+		for i in count:
+			var c := _read_packed_node(col_min[node])
+			_add_child(node, c, last)
+			last = c
+	return node
+
+
+func _read_view_node() -> int:
+	var node := _new_node(Vector3(_f32(), _f32(), _f32()), Vector3(_f32(), _f32(), _f32()))
+	var count := _d.decode_u16(_p)
+	_p += 2
+	if count == 0:
+		col_index[node] = _d.decode_s16(_p)
+		_p += 2
+	else:
+		var last := -1
+		for i in count:
+			var c := _read_view_node()
+			_add_child(node, c, last)
+			last = c
+	return node
 
 
 func _read_strings() -> PackedStringArray:
