@@ -69,6 +69,8 @@ static var pause_on_focus_loss := true
 ## The original's locked tracks, cars and difficulties (scripts/core/unlocks.gd).
 static var original_unlocks := false
 static var intro_videos := true
+## The Powerslide folder the player browsed to (GameInstall reads it too).
+static var install_dir := ""
 ## FFmpeg, if it isn't on PATH or from winget (for the original's videos).
 static var ffmpeg_path := ""
 ## Multiplayer: the last address joined, and your car and driver there.
@@ -102,6 +104,7 @@ static func ensure_loaded() -> void:
 	pause_on_focus_loss = _cfg.get_value("game", "pause_on_focus_loss", pause_on_focus_loss)
 	original_unlocks = _cfg.get_value("game", "original_unlocks", original_unlocks)
 	intro_videos = _cfg.get_value("game", "intro_videos", intro_videos)
+	install_dir = _cfg.get_value("game", "install_dir", install_dir)
 	ffmpeg_path = _cfg.get_value("video", "ffmpeg", ffmpeg_path)
 	net_address = _cfg.get_value("net", "address", net_address)
 	net_car = _cfg.get_value("net", "car", net_car)
@@ -131,6 +134,8 @@ static func save() -> void:
 	_cfg.set_value("game", "pause_on_focus_loss", pause_on_focus_loss)
 	_cfg.set_value("game", "original_unlocks", original_unlocks)
 	_cfg.set_value("game", "intro_videos", intro_videos)
+	if install_dir != "":
+		_cfg.set_value("game", "install_dir", install_dir)
 	if ffmpeg_path != "":
 		_cfg.set_value("video", "ffmpeg", ffmpeg_path)
 	_cfg.set_value("net", "address", net_address)

@@ -17,6 +17,13 @@
 *.bin
 *.cue
 *.iso
+*.pf
+*.pfb
+*.pfc
+*.avi
+*.ogv
+*.its
+*.de2
 
 # --- Build output ---
 /build/
@@ -53,4 +60,4 @@ Desktop.ini
 /.godot/
 /android/
 *.translation
-export_presets.cfg
+# export_presets.cfg is committed: it holds no signing keys (keep it that way)

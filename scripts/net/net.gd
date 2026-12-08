@@ -197,7 +197,7 @@ func _close() -> void:
 
 func _on_connected() -> void:
 	var me: Dictionary = get_meta("me", {})
-	_hello.rpc_id(1, PROTOCOL, me)
+	_hello.rpc_id(1, PROTOCOL, me.merged({"version": NetLink.version()}, true))
 
 
 func _on_peer_connected(_id: int) -> void:
@@ -224,6 +224,11 @@ func _hello(protocol: int, me: Dictionary) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if protocol != PROTOCOL:
 		_refused.rpc_id(id, "The host runs a different version of the remake")
+		_kick_later(id)
+		return
+	if String(me.get("version", "")) != NetLink.version():
+		_refused.rpc_id(id, "The host runs version %s of the remake and you have %s: everyone needs the same build"
+			% [NetLink.version(), String(me.get("version", "?"))])
 		_kick_later(id)
 		return
 	if in_race:
@@ -456,7 +461,7 @@ func _process(delta: float) -> void:
 		_announce_at -= delta
 		if _announce_at <= 0.0:
 			_announce_at = 1.0
-			var info := {"v": PROTOCOL, "name": String(players.get(1, {}).get("name", "Host")),
+			var info := {"v": PROTOCOL, "ver": NetLink.version(), "name": String(players.get(1, {}).get("name", "Host")),
 				"players": players.size(), "track": String(settings.track).trim_suffix(" parameters"), "port": PORT}
 			_udp.put_packet((ANNOUNCE + JSON.stringify(info)).to_utf8_buffer())
 	if is_host and in_race and not go:

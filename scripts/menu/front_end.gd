@@ -134,7 +134,8 @@ func _ready() -> void:
 	_font = get_theme_default_font()
 	var dir := GameInstall.find_install_dir()
 	if dir == "" or game.open(dir) != OK:
-		_error = "Powerslide install not found. Run with -- --powerslide-dir=<folder> or set POWERSLIDE_DIR."
+		_error = "Powerslide wasn't found on this computer.\n\nThe remake uses the tracks, cars, sounds and music of your own copy of Powerslide (from Steam or GOG); none of them come with it. Install Powerslide, or show the remake where it is: the folder that holds data.pf."
+		_show_browse()
 		return
 	_shell.open(dir.path_join("gameshell.pf"))
 	_patch.open(dir.path_join("patch.pf"))
@@ -209,6 +210,39 @@ func _videos_due() -> Array:
 			clips.append(Fmv.award_clip(a))
 		return clips
 	return []
+
+
+## "Powerslide not found": a button to browse to the install.
+func _show_browse() -> void:
+	var b := Button.new()
+	b.text = "  Find my Powerslide folder...  "
+	b.add_theme_font_size_override("font_size", 28)
+	b.set_anchors_preset(Control.PRESET_CENTER)
+	b.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	b.position.y += 140
+	add_child(b)
+	var dlg := FileDialog.new()
+	dlg.file_mode = FileDialog.FILE_MODE_OPEN_DIR
+	dlg.access = FileDialog.ACCESS_FILESYSTEM
+	dlg.use_native_dialog = true
+	dlg.title = "Choose the Powerslide folder (the one with data.pf)"
+	add_child(dlg)
+	b.pressed.connect(func() -> void: dlg.popup_centered_ratio(0.6))
+	dlg.dir_selected.connect(func(dir: String) -> void:
+		if GameInstall.is_valid_install(dir):
+			GameInstall.save_install_dir(dir)
+			get_tree().reload_current_scene()
+		else:
+			_error = "That folder doesn't hold Powerslide's data.pf and store.pf.\n\n" \
+				+ "Pick the folder Powerslide is installed in, for example ...\\steamapps\\common\\Powerslide."
+			queue_redraw())
+	b.grab_focus.call_deferred()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--menu-shot="):
+			await get_tree().create_timer(1.0).timeout
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(arg.trim_prefix("--menu-shot="))
+			get_tree().quit()
 
 
 func _debug_args() -> void:
@@ -781,7 +815,8 @@ func _draw() -> void:
 	if _title_font == null and _error == "":
 		return   # skipping straight to a race
 	if _error != "":
-		draw_string(_font, Vector2(40, size.y * 0.5), _error, HORIZONTAL_ALIGNMENT_LEFT, size.x - 80, 24, CREAM)
+		var w := minf(size.x - 80, 1100)
+		draw_multiline_string(_font, Vector2((size.x - w) * 0.5, size.y * 0.5 - 140), _error, HORIZONTAL_ALIGNMENT_CENTER, w, 24, -1, CREAM)
 		return
 	if _step == Step.TITLE:
 		_draw_title()
@@ -817,8 +852,10 @@ func _draw_title() -> void:
 	var k2 := _stage_scale()
 	draw_set_transform((size - _stage() * k2) * 0.5 + Vector2((_stage().x - STAGE.x) * 0.5 * k2, 0.0), 0.0, Vector2(k2, k2))
 	var a := 0.7 + 0.3 * sin(_time * 3.0)
-	_label(Vector2(0, 1000), "PRESS ENTER OR A TO START", 40, Color(CREAM, a), HORIZONTAL_ALIGNMENT_CENTER, STAGE.x, true)
+	_label(Vector2(0, 1000), "PRESS %s TO START" % Prompts.key("Enter").to_upper(), 40, Color(CREAM, a), HORIZONTAL_ALIGNMENT_CENTER, STAGE.x, true)
 	draw_set_transform(Vector2.ZERO)
+	draw_string(_font, Vector2(size.x - 220, size.y - 20), "Remake v" + NetLink.version(), HORIZONTAL_ALIGNMENT_RIGHT, 200, 16,
+		Color(MUTED, 0.7))
 
 
 func _draw_background() -> void:

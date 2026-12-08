@@ -11,6 +11,12 @@ const MAX_PLAYERS := 12
 const MAX_CARS := 12
 
 
+## The remake's version (project.godot application/config/version): only
+## the same build can play together.
+static func version() -> String:
+	return String(ProjectSettings.get_setting("application/config/version", "dev"))
+
+
 static func n() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	var node := tree.root.get_node_or_null("Net")
