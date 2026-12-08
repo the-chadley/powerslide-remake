@@ -12,7 +12,9 @@ extends Control
 ## results. Names follow the original menus (dm999/powerslideremake's tables,
 ## MIT, checked against the original gameshell.pgs).
 ##
-## Laid out on a 1920 x 1080 stage scaled to the window. Keyboard, mouse and
+## Laid out on a stage 1080 units high scaled to the window: 1920 wide at
+## 16:9, wider on ultrawide screens, where the card row uses the extra width
+## and the headings, details and hints stay in a centred 1920 column. Keyboard, mouse and
 ## controller: left/right (or the stick) to choose, Enter / A to pick,
 ## Esc / B to go back; on the track screen up/down changes the laps.
 ## The menu music is the original's "game shell cd track".
@@ -27,7 +29,7 @@ extends Control
 enum Step { TITLE, MODE, DIFFICULTY, TRACK, CAR, DRIVER }
 const STEP_TITLES := ["", "Mode", "Difficulty", "Track", "Car", "Driver"]
 const RACE_SCENE := "res://scenes/track_viewer.tscn"
-const STAGE := Vector2(1920, 1080)
+const STAGE := Vector2(1920, 1080)     # the column; the stage is at least this
 const ORANGE := Color(1.0, 0.55, 0.15)
 const CREAM := Color(0.96, 0.91, 0.80)
 const MUTED := Color(0.75, 0.66, 0.56)
@@ -456,11 +458,20 @@ func _change_laps(d: int) -> void:
 
 func _to_stage(p: Vector2) -> Vector2:
 	var k := _stage_scale()
-	return (p - (size - STAGE * k) * 0.5) / k
+	return (p - (size - _stage() * k) * 0.5) / k
 
 
 func _stage_scale() -> float:
-	return minf(size.x / STAGE.x, size.y / STAGE.y)
+	var st := _stage()
+	return minf(size.x / st.x, size.y / st.y)
+
+
+## The stage: 1080 high, as wide as the window's shape allows (never
+## narrower than 16:9).
+func _stage() -> Vector2:
+	if size.y <= 0.0:
+		return STAGE
+	return Vector2(maxf(STAGE.x, STAGE.y * size.x / size.y), STAGE.y)
 
 
 # --- Frame -------------------------------------------------------------
@@ -494,7 +505,7 @@ func _view_target() -> float:
 	var n := _items.size()
 	if _step == Step.MODE or _step == Step.DIFFICULTY:
 		return (n - 1) * 0.5
-	var half := floorf((STAGE.x - 240.0) / _spacing() * 0.5 - 0.5)
+	var half := floorf((_stage().x - 240.0) / _spacing() * 0.5 - 0.5)
 	if n - 1 <= half * 2.0:
 		return (n - 1) * 0.5
 	return clampf(float(_sel.get(_step, 0)), half, n - 1 - half)
@@ -502,6 +513,8 @@ func _view_target() -> float:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK)
+	if _title_font == null and _error == "":
+		return   # skipping straight to a race
 	if _error != "":
 		draw_string(_font, Vector2(40, size.y * 0.5), _error, HORIZONTAL_ALIGNMENT_LEFT, size.x - 80, 24, CREAM)
 		return
@@ -510,14 +523,17 @@ func _draw() -> void:
 		return
 	_draw_background()
 	var k := _stage_scale()
-	draw_set_transform((size - STAGE * k) * 0.5, 0.0, Vector2(k, k))
+	var origin := (size - _stage() * k) * 0.5
+	draw_set_transform(origin, 0.0, Vector2(k, k))
 	_hit.clear()
-	_draw_header()
 	_draw_cards()
+	# Everything else in the centred 1920 column.
+	draw_set_transform(origin + Vector2((_stage().x - STAGE.x) * 0.5 * k, 0.0), 0.0, Vector2(k, k))
+	_draw_header()
 	_draw_details()
 	_draw_footer()
 	if _loading:
-		draw_rect(Rect2(-STAGE, STAGE * 3.0), Color(0, 0, 0, minf(_loading_frames / 20.0, 0.8)))
+		draw_rect(Rect2(-STAGE * 2.0, STAGE * 5.0), Color(0, 0, 0, minf(_loading_frames / 20.0, 0.8)))
 		_label(Vector2(0, 560), "Loading " + String(_track.name), 56, CREAM, HORIZONTAL_ALIGNMENT_CENTER, STAGE.x, true)
 	draw_set_transform(Vector2.ZERO)
 
@@ -533,7 +549,7 @@ func _draw_title() -> void:
 		draw_texture_rect_region(tex, dst, src)
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.15))
 	var k2 := _stage_scale()
-	draw_set_transform((size - STAGE * k2) * 0.5, 0.0, Vector2(k2, k2))
+	draw_set_transform((size - _stage() * k2) * 0.5 + Vector2((_stage().x - STAGE.x) * 0.5 * k2, 0.0), 0.0, Vector2(k2, k2))
 	var a := 0.7 + 0.3 * sin(_time * 3.0)
 	_label(Vector2(0, 1000), "PRESS ENTER OR A TO START", 40, Color(CREAM, a), HORIZONTAL_ALIGNMENT_CENTER, STAGE.x, true)
 	draw_set_transform(Vector2.ZERO)
@@ -611,9 +627,9 @@ func _draw_cards() -> void:
 		var focus := maxf(0.0, 1.0 - absf(i - _cursor))
 		var k := 0.82 + 0.18 * focus
 		var sz := _card_size(item) * k
-		var c := Vector2(STAGE.x * 0.5 + off, cy)
+		var c := Vector2(_stage().x * 0.5 + off, cy)
 		var r := Rect2(c - sz * 0.5, sz)
-		if r.end.x < -100 or r.position.x > STAGE.x + 100:
+		if r.end.x < -100 or r.position.x > _stage().x + 100:
 			continue
 		var a := (0.45 + 0.55 * focus) * _fade
 		if not item.enabled:
