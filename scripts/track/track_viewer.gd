@@ -58,6 +58,11 @@ var _auto_steer := ""
 var _wait_seconds := 0.0
 var _laps_override := 0
 var _autopilot := false
+## Started from the front end (scripts/menu): no debug menu, Esc and the
+## results lead back to the menus.
+var _from_menu := false
+## Time trial: you alone on the track, whatever track it is.
+var _time_trial := false
 
 # Physics.
 var collision: TrackCollision
@@ -162,6 +167,14 @@ func _ready() -> void:
 			_autopilot = true
 		elif arg.begins_with("--difficulty="):
 			_difficulty = arg.trim_prefix("--difficulty=").to_lower()
+	if RaceConfig.active:
+		_from_menu = true
+		want_track = RaceConfig.track_folder
+		want_car = RaceConfig.car_name
+		want_skin = RaceConfig.skin
+		_difficulty = RaceConfig.difficulty
+		_laps_override = RaceConfig.laps
+		_time_trial = RaceConfig.time_trial
 
 	var crud := StrSettings.from_archive(game.store, "data/misc/racecrud.str")
 	if crud:
@@ -218,7 +231,10 @@ func _ready() -> void:
 
 	car_list.select(maxi(0, _index_of(cars, "name", want_car)))
 	_fill_skins(want_skin)
-	track_list.select(maxi(0, _index_of(tracks, "folder", want_track)))
+	var ti := _index_of(tracks, "section", RaceConfig.track_section) if _from_menu else -1
+	track_list.select(maxi(0, ti if ti >= 0 else _index_of(tracks, "folder", want_track)))
+	if _from_menu:
+		$UI/Panel.visible = false
 
 	track_list.item_selected.connect(func(_i: int) -> void: _load_track())
 	car_list.item_selected.connect(func(_i: int) -> void:
@@ -315,7 +331,7 @@ func _build_grid() -> void:
 
 	var player_entry := [cars[car_list.selected], skin_list.get_item_text(skin_list.selected) if skin_list.selected >= 0 else "base"]
 	var folder: String = tracks[track_list.selected].folder
-	var solo := SOLO_TRACKS.has(_track_section.to_lower().trim_suffix(" parameters"))
+	var solo := _time_trial or SOLO_TRACKS.has(_track_section.to_lower().trim_suffix(" parameters"))
 
 	# The original's grid: opponents in positions 0-10, you at the back.
 	# Each entry: [car dict, paint job, AI slot or -1 for you].
@@ -380,7 +396,7 @@ func _build_grid() -> void:
 			_laps_override if _laps_override > 0 else int(game.settings.get_string(_track_section, "num laps", "3")))
 	_finish_handled = false
 	results.visible = false
-	$UI/Panel.visible = true
+	$UI/Panel.visible = not _from_menu
 	race_hud.setup(game, car_drivers[_player_index] if _player_index < car_drivers.size() else "frantic", car_drivers, _track_section)
 	race_hud.set_race(player, race)
 	var names: Array[String] = []
@@ -513,8 +529,13 @@ func _on_pad_button(button: JoyButton) -> void:
 		JOY_BUTTON_Y:
 			_next_view()
 		JOY_BUTTON_A:
-			if _finish_handled:
+			if _from_menu and results.visible:
+				_to_menu()
+			elif _finish_handled:
 				_show_results()
+		JOY_BUTTON_B, JOY_BUTTON_START:
+			if _from_menu and (results.visible or button == JOY_BUTTON_START):
+				_to_menu()
 		JOY_BUTTON_X:
 			player.recovery.request()
 
@@ -538,6 +559,11 @@ func _give_player_to_ai() -> void:
 		ai.is_speedway = _track_section.to_lower().begins_with("speedway")
 		ai.is_mineshaft = _track_section.to_lower().begins_with("mineshaft")
 		ai.reset_state(-1)
+
+
+## Back to the front end, which opens on the track screen.
+func _to_menu() -> void:
+	get_tree().change_scene_to_file("res://scenes/front_end.tscn")
 
 
 func _show_results() -> void:
@@ -675,8 +701,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				_recovery_note = "HUD: see-through" if modern_hud.glass else "HUD: solid"
 				_recovery_note_until = Time.get_ticks_msec() + 1200
 			KEY_ENTER, KEY_KP_ENTER:
-				if _finish_handled:
+				if _from_menu and results.visible:
+					_to_menu()
+				elif _finish_handled:
 					_show_results()
+			KEY_ESCAPE:
+				if _from_menu:
+					_to_menu()
 
 
 func _process(delta: float) -> void:

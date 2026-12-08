@@ -13,13 +13,16 @@ A project to modernise **Powerslide**, the late-1990s PC off-road racing game, s
 Built with [Godot 4.7](https://godotengine.org) (MIT licence) in GDScript. Open the folder in Godot, or run it from the command line:
 
 ```
-godot --path .                                   # quick race
-godot --path . -- --track=alpine --car=mustang --skin=pablo   # pick track, car and paint job
+godot --path .                                   # the game: title screen and menus
+godot --path . -- --track=alpine --car=mustang --skin=pablo   # straight into a race (skips the menus)
 godot --headless --path . --script res://tests/smoke_test.gd   # parse every track
 godot --headless --path . --script res://tests/physics_test.gd # drive on every track
 godot --headless --path . --script res://tests/ai_test.gd      # AI race on every race track
 godot --headless --path . --script res://tests/race_test.gd    # full races: laps, positions, results
+godot --headless --path . --script res://tests/menu_test.gd    # menus: every card's art, every driver's car
 ```
+
+Menus: left/right (or the stick) to choose, Enter (controller A) to pick, Esc (controller B) to go back, and up/down on the track screen to change the laps. In a race started from the menus, Esc (controller Start) goes back to them, as do Enter and A on the results board.
 
 Driving: arrow keys steer, accelerate and brake, Space is the handbrake, A/Z change gear (automatic box: Z twice for reverse), R restarts the race, T puts you back on track. V cycles the original's four views (bumper, chase low, chase, chase close). F toggles a free camera (right mouse to look, WASD to move). M turns the music on or off. F1 cycles the HUD: modern, the original dash in every view, or off. F2 switches the modern HUD between see-through (the default) and solid. Tab shows the track and car menu, which hides itself when the lights go green. After the finish, Enter (controller A) brings up the results straight away.
 
@@ -42,6 +45,7 @@ Crash recovery (a modern extra, not in the original): a car that stays upside do
 - `scripts/audio/` race sound: engines, tyres, crashes, start beeps and the track's music, all read from the install (`scripts/formats/its_sound.gd` reads the game's .its samples)
 - `scripts/ai/` the original opponents: per-driver neural networks following each track's racing lines, and the original grid lineups per difficulty
 - `scripts/physics/` the original game's physics: track collision and surface types, car tuning, wheels and suspension, engine and gearbox, car-to-car bumps and slipstream
+- `scripts/menu/` the front end: title, mode, difficulty, track, car and driver screens drawn with the original menu art from `gameshell.pf` / `patch.pf`, and the settings it hands to the race
 - `scripts/core/` finds the game install, opens its archives and settings, converts coordinates
 - `tests/` headless checks against the real install
 
@@ -55,6 +59,7 @@ Crash recovery (a modern extra, not in the original): a car that stays upside do
 - Races: the track's own number of laps, lap counting with the original's checkpoints, live positions, lap times (best and total), the finish sign and the track's finish camera, then a results board. Cars still racing when you finish get estimated times, as in the original's finish board. After the finish the AI drives your car on (a choice of this remake).
 - Dashboard: each driver's own dash strip and rev counter from the game files, with the needle, shift lamps and speed digits, plus position, lap, lap time and gear in the dash font and the relative-position slider with every car's icon. It is used in the bumper view, or everywhere if you pick it with F1.
 - Modern HUD (the default in the chase views, a remake addition): position and a standings tower with time gaps, a mini-map from the track's lap line with every car, lap and best times, a compact rev dial, a next-corner hint in place of the original's red arrow, and a wrong-way banner. Analog instruments styled per car after its original rev counter (chrome and red splatter for Feral Max, rust for the Mustang, teal swirl for the Exotic, red and green for the Orc, olive for the Skeeto, riveted brass for the Pickup, neon in each driver's colour for the Supercar).
+- Menus: the original's flow (title, mode, difficulty, track, car, driver) rebuilt with its own artwork, names, stat bars, track descriptions and driver bios, at any resolution, with keyboard, mouse and controller, and the original menu music. Single Race and Time Trial work; Championship and Options are shown as coming later. Everything is unlocked, as in the installed game's settings.
 - Audio: every car's engine (three pitched loops for yours, one for each opponent, placed in 3D), tyre noise per surface, crash sounds, the Ready / Set / Go beeps, and each track's own music from the install's `music` folder.
 
 ## Credits
