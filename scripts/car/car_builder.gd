@@ -1,0 +1,111 @@
+class_name CarBuilder
+extends RefCounted
+## Builds a car from the player's install: body and four wheels from the car's
+## .de2, paint job from textures/default/<driver>/, wheel positions from the
+## car's params.str.
+##
+## Car .de2 files hold 5 logical parts (each with LODs). Following
+## dm999/powerslideremake (MIT): part 4 is the body and parts 0-3 the wheels.
+## Wheel positions come from "wheelbase front/back" minus "centre of gravity",
+## mirrored in X for the other side. Front wheels use the first "wheel radii"
+## value, rear wheels the second.
+
+const BODY_PART := 4
+## Part index -> [is_front, is_left] for the four wheels.
+const WHEEL_PARTS := {
+	3: [false, false],
+	2: [false, true],
+	1: [true, false],
+	0: [true, true],
+}
+
+var _mesh_cache: Dictionary = {}
+var _texture_cache: Dictionary = {}
+
+
+## car: an entry from GameData.list_cars(). skin: a driver folder or "base".
+## Returns a Node3D whose origin is the car's reference point, facing -Z.
+func build(game: GameData, car: Dictionary, skin: String) -> Node3D:
+	var meshes := _get_meshes(game, car)
+	if meshes.is_empty():
+		return null
+	var params := game.car_params(car.folder)
+
+	var root := Node3D.new()
+	root.name = "%s (%s)" % [car.name, skin]
+
+	var mat := _make_material(game, car, skin)
+
+	var body := MeshInstance3D.new()
+	body.name = "Body"
+	body.mesh = meshes[BODY_PART]
+	body.material_override = mat
+	root.add_child(body)
+
+	var cog := Vector3.ZERO
+	var front := Vector3.ZERO
+	var back := Vector3.ZERO
+	if params:
+		cog = params.get_vector3("", "centre of gravity")
+		front = params.get_vector3("", "wheelbase front")
+		back = params.get_vector3("", "wheelbase back")
+
+	for part: int in WHEEL_PARTS:
+		var is_front: bool = WHEEL_PARTS[part][0]
+		var is_left: bool = WHEEL_PARTS[part][1]
+		var base := front if is_front else back
+		if is_left:
+			base.x = -base.x
+		var wheel := MeshInstance3D.new()
+		wheel.name = ("Front" if is_front else "Rear") + ("Left" if is_left else "Right") + "Wheel"
+		wheel.mesh = meshes[part]
+		wheel.material_override = mat
+		wheel.position = Coords.position(base - cog)
+		root.add_child(wheel)
+	return root
+
+
+func _get_meshes(game: GameData, car: Dictionary) -> Dictionary:
+	var key: String = car.folder + "/" + car.de2
+	if _mesh_cache.has(key):
+		return _mesh_cache[key]
+	var de2 := DE2Mesh.parse(game.data.read_file("data/cars/%s/%s" % [car.folder, car.de2]))
+	var out := {}
+	if de2 != null and de2.highest_lod_parts.size() >= 5:
+		for logical in 5:
+			out[logical] = TrackBuilder.build_mesh(de2, PackedInt32Array([de2.highest_lod_parts[logical]]))
+	else:
+		push_error("Could not read car mesh " + key)
+	_mesh_cache[key] = out
+	return out
+
+
+func _make_material(game: GameData, car: Dictionary, skin: String) -> StandardMaterial3D:
+	# Car meshes carry per-corner bytes in their vertex colour slot that are
+	# not usable colours, so they are ignored and the scene lights the car.
+	var mat := StandardMaterial3D.new()
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mat.roughness = 0.45
+	mat.metallic_specular = 0.6
+	var tex := _load_skin(game, car, skin)
+	if tex:
+		mat.albedo_texture = tex
+	else:
+		mat.albedo_color = Color(1, 0, 1)
+	return mat
+
+
+func _load_skin(game: GameData, car: Dictionary, skin: String) -> Texture2D:
+	var folder := "data/cars/%s/textures/default/%s" % [car.folder, skin]
+	var key := folder + "/" + String(car.texture)
+	if _texture_cache.has(key):
+		return _texture_cache[key]
+	var img := TexImage.load_from_archive(game.data, folder, String(car.texture).to_lower())
+	if img == null:
+		img = TexImage.load_from_archive(game.data, "data/cars/%s/textures/default/base" % car.folder, String(car.texture).to_lower())
+	var tex: Texture2D = null
+	if img:
+		img.generate_mipmaps()
+		tex = ImageTexture.create_from_image(img)
+	_texture_cache[key] = tex
+	return tex

@@ -48,10 +48,13 @@ func build(archive: PFArchive, folder: String, de2_name: String) -> MeshInstance
 
 
 ## Builds an ArrayMesh with one surface per texture, named after the texture.
-static func build_mesh(de2: DE2Mesh) -> ArrayMesh:
+## By default uses the most detailed LOD of every part; pass part_indices to
+## build only some parts (e.g. one wheel of a car).
+static func build_mesh(de2: DE2Mesh, part_indices := PackedInt32Array()) -> ArrayMesh:
 	# texture base name -> SurfaceTool
 	var tools: Dictionary = {}
-	var part_indices := de2.highest_lod_parts
+	if part_indices.is_empty():
+		part_indices = de2.highest_lod_parts
 	if part_indices.is_empty():
 		part_indices = PackedInt32Array(range(de2.parts.size()))
 
@@ -78,7 +81,7 @@ static func build_mesh(de2: DE2Mesh) -> ArrayMesh:
 				else:
 					st.set_color(de2.uv_colors[ti] if ti < de2.uv_colors.size() else Color.WHITE)
 					st.set_uv(de2.uvs[ti] if ti < de2.uvs.size() else Vector2.ZERO)
-				st.add_vertex(Vector3(v.x, v.y, -v.z))
+				st.add_vertex(Coords.position(v))
 
 	var mesh := ArrayMesh.new()
 	var names := tools.keys()

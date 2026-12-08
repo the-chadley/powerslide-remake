@@ -14,7 +14,7 @@ Built with [Godot 4.7](https://godotengine.org) (MIT licence) in GDScript. Open 
 
 ```
 godot --path .                                   # track viewer
-godot --path . -- --track=alpine                 # open a specific track
+godot --path . -- --track=alpine --car=mustang --skin=pablo   # pick track, car and paint job
 godot --headless --path . --script res://tests/smoke_test.gd   # parse every track
 ```
 
@@ -22,15 +22,17 @@ The game install is found automatically in the usual Steam folders. Otherwise pa
 
 ## Layout
 
-- `scripts/formats/` readers for the original file formats: `.pf` archives, `.de2` meshes, `.tex` textures
-- `scripts/track/` builds a Godot mesh for a track, plus the track viewer
-- `scripts/core/` finds the game install
+- `scripts/formats/` readers for the original file formats: `.pf` archives, `.de2` meshes, `.tex` textures, `.str` settings
+- `scripts/track/` builds a Godot mesh for a track, reads the start grid, plus the viewer
+- `scripts/car/` builds a car (body, four wheels, driver paint job)
+- `scripts/core/` finds the game install, opens its archives and settings, converts coordinates
 - `tests/` headless checks against the real install
 
 ## Status
 
 - `.pf` archive reader, `.de2` mesh reader and `.tex` texture decoder work for all 13 track meshes in `data.pf`.
-- Track viewer: pick a track and fly around it, with the original baked lighting or scene lighting.
+- All 12 cars build with their wheels and every driver paint job.
+- Viewer: pick a track and see the full 12-car starting grid from the original start positions, then fly around. The pole car and its paint job are picked in the UI; the rest of the grid uses the game's drivers.
 
 ## Credits
 
