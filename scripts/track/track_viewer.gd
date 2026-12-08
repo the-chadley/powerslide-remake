@@ -93,6 +93,10 @@ var _results_rng := RandomNumberGenerator.new()
 var _track_section := ""
 ## The player's car folder (for personal bests).
 var _player_folder := ""
+## Championship race (RaceConfig.championship), and its final results,
+## worked out once at the finish so the board shows the same order.
+var _championship := false
+var _final_results: Array[Dictionary] = []
 var _physics_steps := 0
 var race_cam := RaceCamera.new()
 var _cam_prev := Transform3D.IDENTITY
@@ -186,6 +190,7 @@ func _ready() -> void:
 		_difficulty = RaceConfig.difficulty
 		_laps_override = RaceConfig.laps
 		_time_trial = RaceConfig.time_trial
+		_championship = RaceConfig.championship
 
 	var crud := StrSettings.from_archive(game.store, "data/misc/racecrud.str")
 	if crud:
@@ -426,6 +431,7 @@ func _build_grid() -> void:
 		race = RaceProgress.new(lap_track, world.vehicles, _player_index,
 			_laps_override if _laps_override > 0 else int(game.settings.get_string(_track_section, "num laps", "3")))
 	_finish_handled = false
+	_final_results.clear()
 	results.visible = false
 	$UI/Panel.visible = not _from_menu
 	race_hud.setup(game, car_drivers[_player_index] if _player_index < car_drivers.size() else "frantic", car_drivers, _track_section)
@@ -637,6 +643,9 @@ static func _ordinal(n: int) -> String:
 func _on_player_finished() -> void:
 	_finish_handled = true
 	_enter_records()
+	_final_results = race.results(_results_rng)
+	if _championship:
+		_score_championship()
 	if player.ai == null:
 		_give_player_to_ai()
 
@@ -669,10 +678,26 @@ func _notification(what: int) -> void:
 		pause_menu.open()
 
 
+## The finishing order into the championship's points (once per round).
+func _score_championship() -> void:
+	var champ := Championship.current()
+	if champ == null or champ.is_finished() or champ.current_track() != _track_section:
+		return
+	var order := []
+	for e in _final_results:
+		order.append({"driver": car_drivers[e.index], "player": e.index == _player_index})
+	var before: int = champ.points.get(Championship.PLAYER, 0)
+	champ.add_race(game, order, race.player().best_lap_time)
+	champ.store()
+	race.messages.append("Championship: +%d points" % (int(champ.points.get(Championship.PLAYER, 0)) - before))
+
+
 func _show_results() -> void:
 	if race == null or results.visible:
 		return
-	results.show_results(tracks[track_list.selected].name, race.results(_results_rng), _display_names(),
+	if _final_results.is_empty():
+		_final_results = race.results(_results_rng)
+	results.show_results(tracks[track_list.selected].name, _final_results, _display_names(),
 		car_names, _player_index, race.laps)
 
 

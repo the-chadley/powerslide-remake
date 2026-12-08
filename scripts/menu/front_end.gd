@@ -26,8 +26,8 @@ extends Control
 ## --menu-go picks the selected card on that step (on the driver step that
 ## starts the race, where --screenshot etc. then apply as usual).
 
-enum Step { TITLE, MODE, DIFFICULTY, TRACK, CAR, DRIVER }
-const STEP_TITLES := ["", "Mode", "Difficulty", "Track", "Car", "Driver"]
+enum Step { TITLE, MODE, DIFFICULTY, TRACK, CAR, DRIVER, CHAMP }
+const STEP_TITLES := ["", "Mode", "Difficulty", "Track", "Car", "Driver", "Championship"]
 const RACE_SCENE := "res://scenes/track_viewer.tscn"
 const STAGE := Vector2(1920, 1080)     # the column; the stage is at least this
 const ORANGE := Color(1.0, 0.55, 0.15)
@@ -93,7 +93,9 @@ var _hit: Array = []                # [Rect2 in stage space, item index]
 var _loading := false
 var _loading_frames := 0
 
-var _mode := "single"               # single or time trial
+var _mode := "single"               # single, time trial or champ
+var _champ: Championship            # the championship on the CHAMP step
+var _retire_until := 0              # retire asks twice: until this tick
 var _difficulty := 1
 var _track := {}                    # chosen entries from game lists
 var _car_folder := ""
@@ -222,6 +224,14 @@ func _restore() -> void:
 	_laps = m.get("laps", {})
 	_sel = m.get("sel", {}).duplicate()
 	_car_folder = m.get("car_folder", "")
+	if _mode == "champ":
+		_champ = Championship.current()
+		if _champ:
+			_sel[Step.CHAMP] = mini(_champ.races_done, _champ.tracks.size() - 1)
+			_go(Step.CHAMP)
+			return
+		_go(Step.MODE)
+		return
 	_go(Step.TRACK)
 
 
@@ -271,6 +281,7 @@ func _default_selection(step: Step) -> int:
 	match step:
 		Step.MODE: return 1          # Single Race
 		Step.DIFFICULTY: return 1    # Advanced, the original's default opponents
+		Step.CHAMP: return mini(_champ.races_done, _champ.tracks.size() - 1) if _champ else 0
 	return 0
 
 
@@ -278,8 +289,8 @@ func _build_items(step: Step) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	match step:
 		Step.MODE:
-			out.append({"key": "champ", "name": "Championship", "strip": "champ.bmp", "frames": 4, "enabled": false,
-				"desc": "The original's cups, race by race with points. Coming in a later update."})
+			out.append({"key": "champ", "name": "Championship", "strip": "champ.bmp", "frames": 4, "enabled": true,
+				"desc": _champ_card_text()})
 			out.append({"key": "single", "name": "Single Race", "strip": "single.bmp", "frames": 4, "enabled": true,
 				"desc": "One race against the original's AI drivers on the track of your choice."})
 			out.append({"key": "time trial", "name": "Time Trial", "strip": "time.bmp", "frames": 4, "enabled": true,
@@ -326,7 +337,30 @@ func _build_items(step: Step) -> Array[Dictionary]:
 					bio = _text_file("data/gameshell/bios/%s/english.blah" % names[1])
 				out.append({"key": d, "name": names[0], "card": portrait, "enabled": true,
 					"desc": bio if bio != "" else "Drives the %s." % CAR_ART.get(_car_folder, [_car_folder])[0]})
+		Step.CHAMP:
+			if _champ:
+				for i in _champ.tracks.size():
+					var t := _track_entry(_champ.tracks[i])
+					var sec := _champ.tracks[i].to_lower().trim_suffix(" parameters")
+					out.append({"key": i, "name": t.get("name", sec.capitalize()), "card": TRACK_CARDS.get(sec, "track.bmp"),
+						"enabled": true, "section": _champ.tracks[i], "desc": ""})
 	return out
+
+
+## A track from the game's list by its section, or {}.
+func _track_entry(section: String) -> Dictionary:
+	for t: Dictionary in game.list_tracks():
+		if String(t.section).to_lower() == section.to_lower():
+			return t
+	return {}
+
+
+func _champ_card_text() -> String:
+	var c := Championship.current()
+	if c and not c.is_finished():
+		return "Carry on with your %s championship: race %d of %d, in the %s. (Start a new one by retiring from it.)" % [
+			DIFFICULTY_TEXT[c.difficulty][0], c.races_done + 1, c.tracks.size(), CAR_ART.get(c.car_folder, [c.car_folder])[0]]
+	return "The original's championship: 3 races on Novice, 5 on Advanced, 8 on Expert and Insane, in one car, with points for the first six places."
 
 
 func _list(key: String) -> PackedStringArray:
@@ -362,6 +396,14 @@ func _pick() -> void:
 					get_tree().quit()
 				"options":
 					open_options()
+				"champ":
+					_mode = "champ"
+					_champ = Championship.current()
+					if _champ and not _champ.is_finished():
+						_go(Step.CHAMP)
+					else:
+						_champ = null
+						_go(Step.DIFFICULTY)
 				"time trial":
 					_mode = "time trial"
 					_go(Step.TRACK)
@@ -370,7 +412,11 @@ func _pick() -> void:
 					_go(Step.DIFFICULTY)
 		Step.DIFFICULTY:
 			_difficulty = item.key
-			_go(Step.TRACK)
+			if _mode == "champ":
+				_track = {}
+				_go(Step.CAR)
+			else:
+				_go(Step.TRACK)
 		Step.TRACK:
 			_track = item.key
 			_go(Step.CAR)
@@ -379,7 +425,21 @@ func _pick() -> void:
 			_sel.erase(Step.DRIVER)
 			_go(Step.DRIVER)
 		Step.DRIVER:
-			_start_race(item.key)
+			if _mode == "champ":
+				var car := game.settings.get_string(String(item.key) + " parameters", "car")
+				_champ = Championship.start(game, _difficulty, car, _car_folder, item.key)
+				_champ.store()
+				_sel.erase(Step.CHAMP)
+				_go(Step.CHAMP)
+			else:
+				_start_race(item.key)
+		Step.CHAMP:
+			if _champ.is_finished():
+				Championship.clear_current()
+				_champ = null
+				_go(Step.MODE)
+			else:
+				_start_champ_race()
 
 
 func open_options() -> void:
@@ -393,7 +453,12 @@ func _back() -> void:
 		Step.MODE: _go(Step.TITLE)
 		Step.DIFFICULTY: _go(Step.MODE)
 		Step.TRACK: _go(Step.MODE if _mode == "time trial" else Step.DIFFICULTY)
-		Step.CAR: _go(Step.TRACK)
+		Step.CAR: _go(Step.DIFFICULTY if _mode == "champ" else Step.TRACK)
+		Step.CHAMP:
+			if _champ and _champ.is_finished():
+				Championship.clear_current()
+				_champ = null
+			_go(Step.MODE)
 		Step.DRIVER: _go(Step.CAR)
 
 
@@ -401,8 +466,32 @@ func _laps_for(section: String) -> int:
 	return _laps.get(section, int(game.settings.get_string(section, "num laps", "3")))
 
 
+## The championship's next race, with its car and driver, the track's
+## own number of laps.
+func _start_champ_race() -> void:
+	_track = _track_entry(_champ.current_track())
+	_car_folder = _champ.car_folder
+	_difficulty = _champ.difficulty
+	RaceConfig.active = true
+	RaceConfig.championship = true
+	RaceConfig.track_folder = _track.folder
+	RaceConfig.track_section = _track.section
+	RaceConfig.car_name = _champ.car_name
+	RaceConfig.skin = _champ.driver
+	RaceConfig.difficulty = RaceLineup.DIFFICULTIES[_champ.difficulty]
+	RaceConfig.time_trial = false
+	RaceConfig.laps = int(game.settings.get_string(_track.section, "num laps", "3"))
+	RaceConfig.menu_state = {"mode": "champ", "difficulty": _difficulty, "laps": _laps, "sel": _sel.duplicate(),
+		"car_folder": _car_folder}
+	_loading = true
+	_loading_frames = 0
+	var tween := create_tween()
+	tween.tween_property(_music, "volume_db", -40.0, 0.6)
+
+
 func _start_race(driver: String) -> void:
 	RaceConfig.active = true
+	RaceConfig.championship = false
 	RaceConfig.track_folder = _track.folder
 	RaceConfig.track_section = _track.section
 	RaceConfig.car_name = game.settings.get_string(driver + " parameters", "car")
@@ -472,6 +561,22 @@ func _on_command(cmd: String) -> void:
 				_change_laps(-1)
 		"accept": _pick()
 		"back", "start": _back()
+		"alt":
+			if _step == Step.CHAMP and _champ and not _champ.is_finished():
+				_retire()
+
+
+## X / Delete twice: give up the championship.
+func _retire() -> void:
+	if Time.get_ticks_msec() < _retire_until:
+		Championship.clear_current()
+		_champ = null
+		_retire_until = 0
+		_down.play()
+		_go(Step.MODE)
+	else:
+		_retire_until = Time.get_ticks_msec() + 3000
+		_over.play()
 
 
 func _move(d: int) -> void:
@@ -607,6 +712,8 @@ func _draw_header() -> void:
 	# Breadcrumb of the steps this mode goes through.
 	var steps: Array = [Step.MODE, Step.TRACK, Step.CAR, Step.DRIVER] if _mode == "time trial" or _step == Step.MODE \
 		else [Step.MODE, Step.DIFFICULTY, Step.TRACK, Step.CAR, Step.DRIVER]
+	if _mode == "champ" and _step != Step.MODE:
+		steps = [Step.MODE, Step.DIFFICULTY, Step.CAR, Step.DRIVER, Step.CHAMP]
 	var x := 120.0
 	for s: int in steps:
 		var on := s == _step
@@ -623,12 +730,18 @@ func _draw_header() -> void:
 	var heading: String = "Choose your " + STEP_TITLES[_step].to_lower()
 	if _step == Step.MODE:
 		heading = "Powerslide"
+	elif _step == Step.CHAMP:
+		heading = "Championship" if not (_champ and _champ.is_finished()) else "Championship over"
 	_label(Vector2(120, 186), heading.to_upper(), 84, CREAM, HORIZONTAL_ALIGNMENT_LEFT, -1, true)
 	var sub := ""
 	match _step:
 		Step.TRACK: sub = ("Time trial" if _mode == "time trial" else "Single race, " + DIFFICULTY_TEXT[_difficulty][0])
-		Step.CAR: sub = String(_track.name)
-		Step.DRIVER: sub = "%s  ·  %s" % [_track.name, CAR_ART.get(_car_folder, [_car_folder])[0]]
+		Step.CAR: sub = String(_track.name) if _mode != "champ" else "Championship, " + DIFFICULTY_TEXT[_difficulty][0]
+		Step.CHAMP:
+			if _champ:
+				sub = "%s  ·  %s  ·  %s" % [DIFFICULTY_TEXT[_champ.difficulty][0], CAR_ART.get(_champ.car_folder, [_champ.car_folder])[0],
+					DRIVER_NAMES.get(_champ.driver, [_champ.driver.capitalize()])[0]]
+		Step.DRIVER: sub = "%s  ·  %s" % [_track.name if _mode != "champ" else "Championship", CAR_ART.get(_car_folder, [_car_folder])[0]]
 	if sub != "":
 		_label(Vector2(124, 232), sub, 28, MUTED)
 
@@ -683,11 +796,32 @@ func _draw_cards() -> void:
 			draw_rect(r, Color(ORANGE if selected else Color(0, 0, 0), a), false, 3.0 if selected else 2.0)
 		if item.get("solo", false) and _mode != "time trial":
 			_badge(Vector2(r.end.x - 12, r.position.y + 12), "SOLO", a)
+		if _step == Step.CHAMP and _champ:
+			var badge := _champ_badge(i)
+			if badge != "":
+				_badge(Vector2(r.end.x - 12, r.position.y + 12), badge, a)
 		# Name under small icon cards; the big cards carry theirs in the panel.
 		if item.has("strip"):
 			_label(Vector2(r.position.x - 40, r.end.y + 44), item.name.to_upper(), 30,
 				Color(ORANGE if selected else CREAM, a), HORIZONTAL_ALIGNMENT_CENTER, r.size.x + 80, true)
 		_hit.append([r, i])
+
+
+## "NEXT" on the race to come, "3RD  +5" on the ones done.
+func _champ_badge(i: int) -> String:
+	if i == _champ.races_done:
+		return "NEXT"
+	if i < _champ.history.size():
+		for e: Dictionary in _champ.history[i]:
+			if e.player:
+				return "%s  +%d" % [_ordinal(e.place).to_upper(), e.points]
+	return ""
+
+
+static func _ordinal(n: int) -> String:
+	if n % 100 in [11, 12, 13]:
+		return "%dth" % n
+	return "%d%s" % [n, ["th", "st", "nd", "rd", "th", "th", "th", "th", "th", "th"][n % 10]]
 
 
 func _badge(top_right: Vector2, text: String, a: float) -> void:
@@ -700,6 +834,9 @@ func _badge(top_right: Vector2, text: String, a: float) -> void:
 
 func _draw_details() -> void:
 	if _items.is_empty():
+		return
+	if _step == Step.CHAMP:
+		_draw_champ_details()
 		return
 	var item := _items[_sel.get(_step, 0)]
 	var panel := Rect2(120, 770, STAGE.x - 240, 232)
@@ -733,6 +870,70 @@ func _draw_details() -> void:
 	var desc: String = item.get("desc", "")
 	draw_multiline_string(_font, Vector2(x, y + 40), desc, HORIZONTAL_ALIGNMENT_LEFT, text_w, 21, 4,
 		Color(CREAM, 0.9 * _fade))
+
+
+## Championship panel: the chosen round on the left (its result, or what
+## comes next; at the end the final place and awards), standings right.
+func _draw_champ_details() -> void:
+	if _champ == null:
+		return
+	var panel := Rect2(120, 700, STAGE.x - 240, 312)
+	draw_rect(panel, Color(0.05, 0.035, 0.025, 0.78 * _fade))
+	draw_rect(Rect2(panel.position, Vector2(6, panel.size.y)), Color(ORANGE, _fade))
+	draw_rect(panel, Color(ORANGE, 0.35 * _fade), false, 1.5)
+	var x := panel.position.x + 36
+	var y := panel.position.y + 58
+	var i: int = _sel.get(Step.CHAMP, 0)
+	var item := _items[i]
+	var left_w := 640.0
+	var lines := PackedStringArray()
+	if _champ.is_finished():
+		var place := _champ.player_place()
+		_label(Vector2(x, y), "YOU FINISHED %s" % _ordinal(place).to_upper(), 46, Color(ORANGE, _fade), HORIZONTAL_ALIGNMENT_LEFT, -1, true)
+		for a: int in _champ.awards:
+			var ti := a - Championship.HOT_TIME
+			var track_title := ""
+			if ti >= 0 and ti < 8:
+				track_title = String(_track_entry(_list("available tracks")[ti] + " parameters").get("name", ""))
+			lines.append(Championship.award_text(game, a, CAR_ART.get(_champ.car_folder, [""])[0], track_title) + ".")
+		if lines.is_empty():
+			lines.append("No awards this time. Win the championship to earn the original's fruit.")
+	else:
+		_label(Vector2(x, y), "RACE %d  %s" % [i + 1, String(item.name).to_upper()], 40, Color(ORANGE, _fade), HORIZONTAL_ALIGNMENT_LEFT, -1, true)
+		if i < _champ.history.size():
+			for e: Dictionary in _champ.history[i]:
+				if e.player:
+					lines.append("You finished %s: %d points." % [_ordinal(e.place), e.points])
+			var winner: Dictionary = _champ.history[i][0]
+			if not winner.player:
+				lines.append("Won by %s." % DRIVER_NAMES.get(String(winner.driver), [String(winner.driver).capitalize()])[0])
+		elif i == _champ.races_done:
+			lines.append("Next race: %d laps against the %s field." % [int(game.settings.get_string(item.section, "num laps", "3")),
+				DIFFICULTY_TEXT[_champ.difficulty][0]])
+			lines.append("Points for the first six: 10, 7, 5, 3, 2, 1.")
+		else:
+			lines.append("Race %d of %d." % [i + 1, _champ.tracks.size()])
+		if Time.get_ticks_msec() < _retire_until:
+			lines.append("Press X / Delete again to retire from the championship.")
+	draw_multiline_string(_font, Vector2(x, y + 44), "\n".join(lines), HORIZONTAL_ALIGNMENT_LEFT, left_w, 22, -1,
+		Color(CREAM, 0.9 * _fade))
+	# Standings: two columns of six.
+	var board := _champ.leaderboard()
+	var sx := panel.position.x + left_w + 90
+	_label(Vector2(sx, y - 10), "STANDINGS  after %d of %d" % [_champ.races_done, _champ.tracks.size()], 26, Color(MUTED, _fade), HORIZONTAL_ALIGNMENT_LEFT, -1, true)
+	if board.is_empty():
+		_label(Vector2(sx, y + 40), "No races yet.", 22, Color(CREAM, 0.8 * _fade))
+	var col_w := (panel.end.x - sx - 30) / 2.0
+	for k in mini(board.size(), 12):
+		var e: Dictionary = board[k]
+		var at := Vector2(sx + (k / 6) * col_w, y + 30 + (k % 6) * 36)
+		var who: String = DRIVER_NAMES.get(String(e.driver), [String(e.driver).capitalize()])[0]
+		if e.player:
+			who = "%s (%s)" % [GameSettings.player_name, who]
+		var c := ORANGE if e.player else CREAM
+		_label(at, "%d" % (k + 1), 22, Color(MUTED, _fade))
+		_label(at + Vector2(40, 0), who, 22, Color(c, _fade))
+		_label(at + Vector2(col_w - 110, 0), "%d" % e.points, 22, Color(c, _fade), HORIZONTAL_ALIGNMENT_RIGHT, 60)
 
 
 ## Lap record, your best lap and your best race on a track.
@@ -778,6 +979,9 @@ func _draw_footer() -> void:
 	var hints := "Left / Right  Choose      Enter / A  Select      Esc / B  Back"
 	if _step == Step.TRACK:
 		hints = "Left / Right  Choose      Up / Down  Laps      Enter / A  Select      Esc / B  Back"
+	elif _step == Step.CHAMP and _champ:
+		hints = "Enter / A  Continue      Esc / B  Back" if _champ.is_finished() else \
+			"Enter / A  Race %d      Left / Right  Races      X / Delete  Retire      Esc / B  Back" % (_champ.races_done + 1)
 	_label(Vector2(0, 1050), hints, 22, Color(MUTED, 0.85), HORIZONTAL_ALIGNMENT_CENTER, STAGE.x)
 
 

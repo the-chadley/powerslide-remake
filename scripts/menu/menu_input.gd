@@ -4,7 +4,7 @@ extends Node
 ## left, right, up, down, accept, back, start, prev_tab, next_tab.
 ##   Keyboard: arrows, Enter / Space (accept), Esc / Backspace (back).
 ##   Controller: d-pad or left stick, A (accept), B (back), Start (start).
-##   Tabs: Page Up / Page Down or LB / RB.
+##   Tabs: Page Up / Page Down or LB / RB. Alt (screen-specific): X or Delete.
 ## The stick and held d-pad / arrow keys repeat after a short delay, one
 ## step at a time, so a push moves one card rather than racing along.
 ## Works whether or not anything has GUI focus, and while the game is
@@ -43,6 +43,7 @@ func _input(event: InputEvent) -> void:
 			KEY_BACKSPACE: cmd = "back" if not k.echo else ""
 			KEY_PAGEUP: cmd = "prev_tab" if not k.echo else ""
 			KEY_PAGEDOWN: cmd = "next_tab" if not k.echo else ""
+			KEY_DELETE, KEY_X: cmd = "alt" if not k.echo else ""
 	elif event is InputEventJoypadButton and event.pressed:
 		match (event as InputEventJoypadButton).button_index:
 			JOY_BUTTON_A: cmd = "accept"
@@ -50,6 +51,7 @@ func _input(event: InputEvent) -> void:
 			JOY_BUTTON_START: cmd = "start"
 			JOY_BUTTON_LEFT_SHOULDER: cmd = "prev_tab"
 			JOY_BUTTON_RIGHT_SHOULDER: cmd = "next_tab"
+			JOY_BUTTON_X: cmd = "alt"
 			# The d-pad is polled in _process, with the stick, for repeats.
 	if cmd != "":
 		get_viewport().set_input_as_handled()

@@ -15,6 +15,8 @@ static var skin := ""
 static var difficulty := "medium"
 static var laps := 0
 static var time_trial := false
+## A championship race: the result goes to Championship.current().
+static var championship := false
 ## Where the menus were, so returning lands on the track screen with the
 ## same choices: {step, mode, difficulty, track, car, driver}.
 static var menu_state := {}

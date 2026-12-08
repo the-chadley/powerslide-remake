@@ -23,9 +23,12 @@ godot --headless --path . --script res://tests/menu_test.gd    # menus: every ca
 godot --headless --path . --script res://tests/input_test.gd   # simulated controller in the menus and the pause menu
 godot --headless --path . --script res://tests/options_test.gd # settings file, Options screen, rebinding
 godot --headless --path . --script res://tests/save_test.gd    # lap records and personal bests
+godot --headless --path . --script res://tests/champ_test.gd   # championship points, awards, menus
 ```
 
 Menus: left/right (d-pad or stick, which step one card at a time and repeat when held) to choose, Enter (controller A) to pick, Esc (controller B) to go back, and up/down on the track screen to change the laps. In a race, Esc or controller Start pauses everything and opens Resume, Restart race, Options and Quit to main menu; Start, Esc or B resumes. Switching away from the window pauses too. Enter or A on the results board goes back to the menus.
+
+Championship (as the original, ported from dm999's Championship): pick a difficulty, car and driver, then race the first tracks of the original's list in order, 3 on Novice (Sand Blaster, Speedway, the Dam), 5 on Advanced (plus Devil's Elbow and Mineshafted) and 8 on Expert and Insane (plus the Freezer, Urban Brawl and Nutopia), each over its own number of laps. The first six score 10, 7, 5, 3, 2 and 1 points. The championship screen shows each race's result and the standings; Enter / A races the next one, X / Delete twice retires. At the end the original's awards are given: its fruit for winning, winning every race, winning Expert or Insane in each car, coming last every time, and beating Ratbag's hot lap on a track. A championship in progress is saved, so it can be carried on after quitting. The original's unlocks are not used: the installed game ships with everything unlocked.
 
 Records: each track keeps the original's table of the 12 best laps, starting with its own made-up drivers and times from `hiscores.str`. As in the original, a finished race (or time trial) enters your best lap under your name (Options > Game), supercars don't count, and night Speedway shares Speedway's table. The remake also keeps your best lap on each track in each car and your best race time for each number of laps, and shows them on the track and car screens. Saved to `user://save.cfg`, next to the settings.
 
@@ -47,7 +50,7 @@ Crash recovery (a modern extra, not in the original): a car that stays upside do
 - `scripts/formats/` readers for the original file formats: `.pf` archives, `.de2` meshes, `.tex` textures, `.str` settings
 - `scripts/track/` builds a Godot mesh for a track, reads the start grid, plus the viewer
 - `scripts/car/` builds a car (body, four wheels, driver paint job)
-- `scripts/race/` laps, positions and the finish: the track's lap line (`laptrack.lpf`), each car's lap counter and times, the running order and the results
+- `scripts/race/` the championship (`championship.gd`), laps, positions and the finish: the track's lap line (`laptrack.lpf`), each car's lap counter and times, the running order and the results
 - `scripts/hud/` the remake's modern HUD (standings with gaps, mini-map, lap times, rev dial, next-corner hint, wrong-way banner), the original dashboard drawn from the game's own artwork, and the results board
 - `scripts/audio/` race sound: engines, tyres, crashes, start beeps and the track's music, all read from the install (`scripts/formats/its_sound.gd` reads the game's .its samples)
 - `scripts/ai/` the original opponents: per-driver neural networks following each track's racing lines, and the original grid lineups per difficulty
@@ -66,7 +69,7 @@ Crash recovery (a modern extra, not in the original): a car that stays upside do
 - Races: the track's own number of laps, lap counting with the original's checkpoints, live positions, lap times (best and total), the finish sign and the track's finish camera, then a results board. Cars still racing when you finish get estimated times, as in the original's finish board. After the finish the AI drives your car on (a choice of this remake).
 - Dashboard: each driver's own dash strip and rev counter from the game files, with the needle, shift lamps and speed digits, plus position, lap, lap time and gear in the dash font and the relative-position slider with every car's icon. It is used in the bumper view, or everywhere if you pick it with F1.
 - Modern HUD (the default in the chase views, a remake addition): position and a standings tower with time gaps, a mini-map from the track's lap line with every car, lap and best times, a compact rev dial, a next-corner hint in place of the original's red arrow, and a wrong-way banner. Analog instruments styled per car after its original rev counter (chrome and red splatter for Feral Max, rust for the Mustang, teal swirl for the Exotic, red and green for the Orc, olive for the Skeeto, riveted brass for the Pickup, neon in each driver's colour for the Supercar).
-- Menus: the original's flow (title, mode, difficulty, track, car, driver) rebuilt with its own artwork, names, stat bars, track descriptions and driver bios, at any resolution, with keyboard, mouse and controller, and the original menu music. Single Race, Time Trial and Options work; Championship is shown as coming later. Everything is unlocked, as in the installed game's settings.
+- Menus: the original's flow (title, mode, difficulty, track, car, driver) rebuilt with its own artwork, names, stat bars, track descriptions and driver bios, at any resolution, with keyboard, mouse and controller, and the original menu music. Championship, Single Race, Time Trial and Options all work. Everything is unlocked, as in the installed game's settings.
 - Audio: every car's engine (three pitched loops for yours, one for each opponent, placed in 3D), tyre noise per surface, crash sounds, the Ready / Set / Go beeps, and each track's own music from the install's `music` folder.
 
 ## Credits
