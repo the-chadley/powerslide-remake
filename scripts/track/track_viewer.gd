@@ -53,6 +53,7 @@ var collision: TrackCollision
 var world: PhysicsWorld
 var player: PhysicsVehicle
 var car_nodes: Array[Node3D] = []
+var audio: RaceAudio
 var _track_section := ""
 var _physics_steps := 0
 var race_cam := RaceCamera.new()
@@ -94,6 +95,8 @@ func _ready() -> void:
 		status_label.text = "Could not open the game's data files (%s)" % error_string(err)
 		return
 
+	audio = RaceAudio.new(game.data)
+	add_child(audio)
 	tracks = game.list_tracks()
 	cars = game.list_cars()
 	drivers = game.list_drivers()
@@ -298,6 +301,7 @@ func _build_grid() -> void:
 			world.line_tangent = line.line_tangent
 	player = null
 	car_nodes.clear()
+	var car_folders: Array[String] = []
 	var raw := StartGrid.load_raw(game.data, folder)
 	for i in mini(grid.size(), lineup.size()):
 		var car := car_builder.build(game, lineup[i][0], lineup[i][1])
@@ -316,11 +320,14 @@ func _build_grid() -> void:
 				ai.is_mineshaft = _track_section.to_lower().begins_with("mineshaft")
 		world.add(v)
 		car_nodes.append(car)
+		car_folders.append(lineup[i][0].folder)
 		grid_root.add_child(car)
 		_apply_car_pose(world.vehicles.size() - 1)
 		car.reset_physics_interpolation()
 	_physics_steps = 0
 	race_cam.reset()
+	audio.setup_race(world.vehicles, car_nodes, car_folders, player, collision.terrains)
+	audio.play_music(game.install_dir, int(game.settings.get_string(_track_section, "cd track", "0")))
 	if _drive_seconds > 0.0:
 		world.start_race()
 
@@ -355,6 +362,8 @@ func _physics_process(_delta: float) -> void:
 		player.steer_axis = 0.0 if player.steer_left or player.steer_right else pad.steer
 	world.step()
 	_physics_steps += 1
+	audio.countdown(_countdown_stage())
+	audio.update()
 	for i in world.vehicles.size():
 		_apply_car_pose(i)
 		if world.vehicles[i].recovery.reset_reason != "":
@@ -417,6 +426,20 @@ func _gear_name() -> String:
 
 func _reset_player() -> void:
 	_build_grid()
+
+
+## 0 before the countdown, then 1 Ready, 2 Set, 3 Go (and after).
+func _countdown_stage() -> int:
+	var t := _physics_steps / float(PhysicsWorld.STEP_HZ)
+	if world.race_on and t < _go_at:
+		return 0   # countdown skipped
+	if t >= _go_at:
+		return 3
+	if t >= _set_at:
+		return 2
+	if t >= _ready_at:
+		return 1
+	return 0
 
 
 func _countdown_text() -> String:
@@ -501,6 +524,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_T:
 				if player:
 					player.recovery.request()
+			KEY_M:
+				audio.toggle_music()
 
 
 func _process(delta: float) -> void:

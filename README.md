@@ -20,7 +20,7 @@ godot --headless --path . --script res://tests/physics_test.gd # drive on every 
 godot --headless --path . --script res://tests/ai_test.gd      # AI race on every race track
 ```
 
-Driving: arrow keys steer, accelerate and brake, Space is the handbrake, A/Z change gear (automatic box: Z twice for reverse), R restarts the race, T puts you back on track. V cycles the original's four views (bumper, chase low, chase, chase close). F toggles a free camera (right mouse to look, WASD to move).
+Driving: arrow keys steer, accelerate and brake, Space is the handbrake, A/Z change gear (automatic box: Z twice for reverse), R restarts the race, T puts you back on track. V cycles the original's four views (bumper, chase low, chase, chase close). F toggles a free camera (right mouse to look, WASD to move). M turns the music on or off.
 
 Controller (any XInput/Xbox-layout pad): right trigger accelerates, left trigger brakes, left stick or d-pad steers (analog on the stick), A is the handbrake, X puts you back on track, RB/LB change gear, Y changes view, Back restarts.
 
@@ -36,6 +36,7 @@ Crash recovery (a modern extra, not in the original): a car that stays upside do
 - `scripts/formats/` readers for the original file formats: `.pf` archives, `.de2` meshes, `.tex` textures, `.str` settings
 - `scripts/track/` builds a Godot mesh for a track, reads the start grid, plus the viewer
 - `scripts/car/` builds a car (body, four wheels, driver paint job)
+- `scripts/audio/` race sound: engines, tyres, crashes, start beeps and the track's music, all read from the install (`scripts/formats/its_sound.gd` reads the game's .its samples)
 - `scripts/ai/` the original opponents: per-driver neural networks following each track's racing lines, and the original grid lineups per difficulty
 - `scripts/physics/` the original game's physics: track collision and surface types, car tuning, wheels and suspension, engine and gearbox, car-to-car bumps and slipstream
 - `scripts/core/` finds the game install, opens its archives and settings, converts coordinates
@@ -48,6 +49,7 @@ Crash recovery (a modern extra, not in the original): a car that stays upside do
 - Viewer: pick a track and see the full 12-car starting grid from the original start positions. The pole car and its paint job are picked in the UI; the rest of the grid uses the game's drivers.
 - Physics: the original car physics at its fixed 60 steps a second, with each car's own tuning, splines and per-surface grip. All 12 cars take about 2 ms per step.
 - AI opponents: 11 opponents driven by the original game's AI data (easy, medium, hard or insane), with its grid lineups and Ready / Set / Go start. You start at the back, as in the original. Their lap pace matches the original's default lap-record table. Stunt, Luge and both Fox and Hound tracks are solo tracks, as in the original.
+- Audio: every car's engine (three pitched loops for yours, one for each opponent, placed in 3D), tyre noise per surface, crash sounds, the Ready / Set / Go beeps, and each track's own music from the install's `music` folder.
 
 ## Credits
 

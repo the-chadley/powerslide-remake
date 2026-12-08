@@ -69,6 +69,13 @@ var world_cars: Array[PhysicsVehicle] = []
 var world_race_on := false
 var world_after_start := 0
 var _turn_over_value := 0
+## Sound triggers, refreshed every step: the roof or body hit the track
+## (and the surface it hit, -1 if unknown), and the hardest car-to-car hit
+## as a closing speed in speedometer units (0 if none).
+var hull_hit := false
+var hull_hit_terrain := -1
+var car_hit_speed := 0.0
+var _hull_terrain := -1
 ## True for a step in which the car fell off the world and went back to its grid spot.
 var fell_off := false
 ## Set by PhysicsWorld; puts crashed-out cars back on the track (modern extra).
@@ -235,6 +242,8 @@ func adjust_impulse_inc(rot_axis: Vector3, impulse: Vector3) -> void:
 # --- main step -----------------------------------------------------------
 
 func time_step() -> void:
+	car_hit_speed = 0.0
+	_hull_terrain = -1
 	_wheels_init_step()
 	for q in W:
 		r_global_prev[q] = r_global[q]
@@ -299,6 +308,8 @@ func time_step() -> void:
 		turned_over = _roofs_process()
 		turned_over = _body_process() or turned_over
 	_turn_over_restore(turned_over)
+	hull_hit = turned_over
+	hull_hit_terrain = _hull_terrain
 	_calc_transmission()
 	_wheels_calc_physics(gravity_vel)
 
@@ -731,6 +742,7 @@ func _roofs_process() -> bool:
 		if hit < 0:
 			continue
 		collided = true
+		_hull_terrain = track.terrain_type_at(hit, r_global[q])
 		var imp := _contact_impulse(track.found_normal[hit], r_impulse_linear[q], -float(_dist[0]) + 1.7, hit, r_global[q])
 		if imp != Vector3.INF:
 			adjust_impulse_inc(roof_rot, imp)
@@ -748,6 +760,7 @@ func _body_process() -> bool:
 	var hit := track.collide_sphere(b_global, setup.body_radius, 0.00001, avg_pos, avg_len, _dist)
 	if hit < 0:
 		return false
+	_hull_terrain = track.terrain_type_at(hit, b_global)
 	var imp := _contact_impulse(track.found_normal[hit], derive, -float(_dist[0]) + 1.7 + 2.7, hit, b_global)
 	if imp != Vector3.INF:
 		adjust_impulse_inc(body_rot, imp)

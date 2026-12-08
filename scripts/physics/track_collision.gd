@@ -55,7 +55,10 @@ func init(mesh: DE2Mesh, archive: PFArchive, track_folder: String) -> void:
 	_load_terrain_table(archive, "data/tracks/%s/graphst/terrain.txt" % track_folder)
 	for n in de2.terrain_names:
 		if n != "" and not terrain_maps.has(n):
-			var m := _load_terrain_map(archive.read_file("data/tracks/%s/terrains/%s" % [track_folder, n]))
+			# Names are the artists' paths, e.g. C:\DesertTrack\sand.tra; the
+			# maps live in the track's terrains folder under the bare file name.
+			var file := n.replace("\\", "/").get_file().to_lower()
+			var m := _load_terrain_map(archive.read_file("data/tracks/%s/terrains/%s" % [track_folder, file]))
 			if not m.is_empty():
 				terrain_maps[n] = m
 
@@ -343,10 +346,18 @@ func _load_terrain_table(archive: PFArchive, path: String) -> void:
 	terrains.clear()
 	for i in 16:
 		terrains.append({"velocity_index": i, "roll": 0.0, "long": 1.0, "lat": 1.0,
-			"combined": 1.0, "param": 0.0, "param2": 0.0})
+			"combined": 1.0, "param": 0.0, "param2": 0.0, "sound1": 0, "sound2": 0, "sound3": 1})
 	var text := archive.read_file(path).get_string_from_ascii()
 	var lines := text.split("\n")
 	# Lines 0-3: dominance order and sound indices. Lines 4-19: surfaces.
+	# Sound indices per surface: 1 rolling/skid loop, 2 crash, 3 (0 = use
+	# the generic rolling sound instead of the surface loop).
+	for k in 3:
+		if 1 + k >= lines.size():
+			break
+		var nums := lines[1 + k].strip_edges().split(" ", false)
+		for i in mini(16, nums.size()):
+			terrains[i]["sound%d" % (k + 1)] = nums[i].to_int()
 	for i in 16:
 		if 4 + i >= lines.size():
 			break

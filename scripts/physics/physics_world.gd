@@ -133,6 +133,8 @@ func _car_collisions(a: PhysicsVehicle) -> void:
 		var final := minf(collision_vv.get_point(vel) + dd, 100.0)
 		var impulse := add_ * final
 		a.adjust_impulse_inc(sub, impulse)
+		var closing := (b.impulse_linear * b.setup.inv_mass - a.impulse_linear * a.setup.inv_mass).length() * 58.0
+		a.car_hit_speed = maxf(a.car_hit_speed, closing)
 		a.collision_steering_additional = a.rot.x.dot(impulse) * 0.02
 
 

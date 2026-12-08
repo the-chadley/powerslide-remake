@@ -66,6 +66,12 @@ var collision_vv: PSSpline
 var collision_ddv: PSSpline
 var collision_vdv: PSSpline
 
+## Engine sound: pitch and volume against revs for the low, mid and high
+## samples (graphs.str "frequency N" / "volume N", 11 points, one per 1000 rpm).
+## Pitch points are already multiplied by their hscale, as the reference does.
+var sound_pitch: Array[PackedFloat64Array] = []
+var sound_volume: Array[PackedFloat64Array] = []
+
 var _car: StrSettings
 var _track: StrSettings
 var _default: StrSettings
@@ -166,6 +172,16 @@ func _load(game: GameData, car_folder: String, track_section: String) -> void:
 	collision_vv = _spline("collision v_v")
 	collision_ddv = _spline("collision d_dv")
 	collision_vdv = _spline("collision v_dv")
+	sound_pitch.clear()
+	sound_volume.clear()
+	for i in 3:
+		var g := _pick("frequency %d" % i, true)
+		var pts := g.get_floats("", "frequency %d" % i)
+		var h := _pick("frequency %d hscale" % i, true).get_float("", "frequency %d hscale" % i, 1.0)
+		for k in pts.size():
+			pts[k] *= h
+		sound_pitch.append(pts)
+		sound_volume.append(_pick("volume %d" % i, true).get_floats("", "volume %d" % i))
 
 
 func _str(game: GameData, path: String) -> StrSettings:
