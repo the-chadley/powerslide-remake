@@ -2,7 +2,7 @@ class_name PauseMenu
 extends Control
 ## The in-race pause menu: Start (or Esc) pauses the whole race (physics,
 ## AI, lap timers, the countdown and every sound stop with the scene tree)
-## and offers Resume, Restart race and Quit to main menu. Start, Esc or B
+## and offers Resume, Restart race, Options and Quit to main menu. Start, Esc or B
 ## resumes; up/down or the stick choose, A or Enter picks; the mouse works
 ## too. Styled like the front end and the HUD plates.
 
@@ -10,7 +10,7 @@ signal resumed
 signal restart_requested
 signal quit_requested
 
-const ITEMS := ["Resume", "Restart race", "Quit to main menu"]
+const ITEMS := ["Resume", "Restart race", "Options", "Quit to main menu"]
 const ORANGE := Color(1.0, 0.55, 0.15)
 const CREAM := Color(0.96, 0.91, 0.80)
 const MUTED := Color(0.75, 0.66, 0.56)
@@ -24,6 +24,8 @@ var _title_font: Font
 var _rects: Array[Rect2] = []
 var _sound_move: AudioStreamPlayer
 var _sound_pick: AudioStreamPlayer
+## The Options screen, opened over the pause menu.
+var options: OptionsMenu
 
 
 func _init() -> void:
@@ -39,6 +41,12 @@ func _init() -> void:
 	_input.enabled = false
 	_input.command.connect(_on_command)
 	add_child(_input)
+	options = OptionsMenu.new()
+	options.closed.connect(func() -> void:
+		if visible:
+			_input.set_deferred("enabled", true)
+			queue_redraw())
+	add_child(options)
 
 
 ## Optional menu sounds (the front end's over / down samples).
@@ -48,12 +56,14 @@ func set_sounds(move: AudioStream, pick: AudioStream) -> void:
 			p.queue_free()
 	_sound_move = _player(move)
 	_sound_pick = _player(pick)
+	options.set_sounds(move, pick)
 
 
 func _player(stream: AudioStream) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	p.stream = stream
 	p.process_mode = Node.PROCESS_MODE_ALWAYS
+	p.bus = "Effects"
 	add_child(p)
 	return p
 
@@ -74,6 +84,7 @@ func open() -> void:
 
 func close() -> void:
 	visible = false
+	options.close()
 	_input.enabled = false
 	get_tree().paused = false
 
@@ -101,14 +112,20 @@ func _pick() -> void:
 	if _sound_pick:
 		_sound_pick.play()
 	var which := _sel
+	if which == 2:
+		_input.enabled = false
+		options.open()
+		return
 	close()
 	match which:
 		0: resumed.emit()
 		1: restart_requested.emit()
-		2: quit_requested.emit()
+		3: quit_requested.emit()
 
 
 func _gui_input(event: InputEvent) -> void:
+	if options.is_open():
+		return
 	if event is InputEventMouseMotion:
 		for i in _rects.size():
 			if _rects[i].has_point(event.position) and i != _sel:
@@ -124,11 +141,13 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
+	if options.is_open():
+		return
 	var u := size.y / 1080.0
 	var font := get_theme_default_font()
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.6))
 	var w := 640.0 * u
-	var h := 420.0 * u
+	var h := 500.0 * u
 	var panel := Rect2((size.x - w) * 0.5, (size.y - h) * 0.5, w, h)
 	draw_rect(panel, Color(0.05, 0.035, 0.025, 0.92))
 	draw_rect(Rect2(panel.position, Vector2(6 * u, h)), ORANGE)
@@ -136,7 +155,7 @@ func _draw() -> void:
 	draw_string(_title_font, panel.position + Vector2(48, 92) * u, "PAUSED", HORIZONTAL_ALIGNMENT_LEFT, -1, int(72 * u), CREAM)
 	_rects.clear()
 	for i in ITEMS.size():
-		var label: String = quit_label if i == 2 else ITEMS[i]
+		var label: String = quit_label if i == 3 else ITEMS[i]
 		var r := Rect2(panel.position + Vector2(36, 140 + i * 78) * u, Vector2(w - 72 * u, 64 * u))
 		_rects.append(r)
 		var on := i == _sel

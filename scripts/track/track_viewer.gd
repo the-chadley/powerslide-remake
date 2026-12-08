@@ -126,6 +126,8 @@ func _ready() -> void:
 	if dir == "":
 		status_label.text = "Powerslide install not found. Run with -- --powerslide-dir=<folder> or set POWERSLIDE_DIR."
 		return
+	GameSettings.ensure_loaded()
+	GameSettings.apply_display(get_viewport())
 	var err := game.open(dir)
 	if err != OK:
 		status_label.text = "Could not open the game's data files (%s)" % error_string(err)
@@ -144,6 +146,9 @@ func _ready() -> void:
 	var want_track := "desert"
 	var want_car := "feral max"
 	var want_skin := ""
+	race_cam.set_view(GameSettings.camera)
+	hud_mode = GameSettings.hud_style
+	audio.music_on = GameSettings.race_music
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--track="):
 			want_track = arg.trim_prefix("--track=")
@@ -218,6 +223,7 @@ func _ready() -> void:
 	$UI.add_child(race_hud)
 	$UI.move_child(race_hud, 0)
 	modern_hud = ModernHud.new()
+	modern_hud.glass = GameSettings.glass
 	$UI.add_child(modern_hud)
 	$UI.move_child(modern_hud, 0)
 	results = RaceResults.new()
@@ -231,6 +237,7 @@ func _ready() -> void:
 	pause_menu.restart_requested.connect(func() -> void:
 		if player:
 			_reset_player())
+	pause_menu.options.on_change = _apply_settings
 	pause_menu.quit_requested.connect(func() -> void:
 		if _from_menu:
 			_to_menu()
@@ -408,7 +415,9 @@ func _build_grid() -> void:
 	_physics_steps = 0
 	race_cam.reset()
 	audio.setup_race(world.vehicles, car_nodes, car_folders, player, collision.terrains)
-	audio.play_music(game.install_dir, int(game.settings.get_string(_track_section, "cd track", "0")))
+	_play_music()
+	if player:
+		player.engine.automatic = GameSettings.transmission != "manual"
 	race = null
 	if lap_track and player:
 		race = RaceProgress.new(lap_track, world.vehicles, _player_index,
@@ -481,13 +490,16 @@ func _physics_process(_delta: float) -> void:
 		player.steer_right = steering and _auto_steer == "right"
 	else:
 		# Keyboard and controller together; whichever is pushed further wins.
-		var pad := _pad_state()
-		player.throttle = maxf(1.0 if Input.is_key_pressed(KEY_UP) else 0.0, pad.throttle)
-		player.brakes = maxf(1.0 if Input.is_key_pressed(KEY_DOWN) else 0.0, pad.brake)
-		player.hand_brakes = 1.0 if Input.is_key_pressed(KEY_SPACE) or pad.handbrake else 0.0
-		player.steer_left = Input.is_key_pressed(KEY_LEFT) or pad.dpad_left
-		player.steer_right = Input.is_key_pressed(KEY_RIGHT) or pad.dpad_right
-		player.steer_axis = 0.0 if player.steer_left or player.steer_right else pad.steer
+		# Keys and buttons are full on; triggers and sticks are analog. A
+		# digital steer (key, button, d-pad) uses the physics' own ramp.
+		player.throttle = 1.0 if GameSettings.pressed("accelerate") else GameSettings.strength("accelerate")
+		player.brakes = 1.0 if GameSettings.pressed("brake") else GameSettings.strength("brake")
+		player.hand_brakes = 1.0 if GameSettings.pressed("handbrake") or GameSettings.strength("handbrake") > 0.5 else 0.0
+		var dpad := _dpad()
+		player.steer_left = GameSettings.pressed("steer_left") or dpad < 0
+		player.steer_right = GameSettings.pressed("steer_right") or dpad > 0
+		# Physics wants left positive.
+		player.steer_axis = 0.0 if player.steer_left or player.steer_right else GameSettings.strength("steer_left") - GameSettings.strength("steer_right")
 	world.step()
 	_physics_steps += 1
 	if race and world.race_on:
@@ -509,44 +521,46 @@ func _physics_process(_delta: float) -> void:
 	_update_race_camera()
 
 
-# --- controller (XInput / any gamepad Godot maps to the Xbox layout) ---
-# Right trigger accelerate, left trigger brake, left stick or d-pad steer,
-# A handbrake, X back on track, RB/LB gear up/down, Y camera, Back restart.
-const PAD_DEADZONE := 0.15
-const TRIGGER_DEADZONE := 0.05
+# --- Controls ---------------------------------------------------------------
+# Driving controls come from GameSettings (Options > Controls): one key and
+# one controller input per action. The d-pad always steers as well. Fixed:
+# Esc / Start pause, Enter / A / B on the results board, F1 F2 M Tab and the
+# free camera keys.
+
+## -1 left, 1 right, 0 neither, from any controller's d-pad.
+func _dpad() -> int:
+	for d in GameSettings._pads():
+		if Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_LEFT):
+			return -1
+		if Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_RIGHT):
+			return 1
+	return 0
 
 
-func _pad_state() -> Dictionary:
-	var st := {"throttle": 0.0, "brake": 0.0, "steer": 0.0, "handbrake": false,
-		"dpad_left": false, "dpad_right": false}
-	for d in Input.get_connected_joypads():
-		var rt := Input.get_joy_axis(d, JOY_AXIS_TRIGGER_RIGHT)
-		var lt := Input.get_joy_axis(d, JOY_AXIS_TRIGGER_LEFT)
-		st.throttle = maxf(st.throttle, rt if rt > TRIGGER_DEADZONE else 0.0)
-		st.brake = maxf(st.brake, lt if lt > TRIGGER_DEADZONE else 0.0)
-		var x := Input.get_joy_axis(d, JOY_AXIS_LEFT_X)
-		if absf(x) > PAD_DEADZONE and absf(x) > absf(st.steer):
-			# Rescale past the deadzone so steering starts gently. Stick right
-			# is +x; the physics wants left positive.
-			st.steer = -signf(x) * (absf(x) - PAD_DEADZONE) / (1.0 - PAD_DEADZONE)
-		st.handbrake = st.handbrake or Input.is_joy_button_pressed(d, JOY_BUTTON_A)
-		st.dpad_left = st.dpad_left or Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_LEFT)
-		st.dpad_right = st.dpad_right or Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_RIGHT)
-	return st
+## A bound action's key or button was just pressed. True if handled.
+func _on_action_event(event: InputEvent) -> bool:
+	if player == null:
+		return false
+	var chase := _camera_mode == "chase"
+	if GameSettings.is_event(event, "gear_up") and (chase or event is InputEventJoypadButton):
+		player.gear_up()
+	elif GameSettings.is_event(event, "gear_down") and (chase or event is InputEventJoypadButton):
+		player.gear_down()
+	elif GameSettings.is_event(event, "change_view"):
+		_next_view()
+	elif GameSettings.is_event(event, "recover"):
+		player.recovery.request()
+	elif GameSettings.is_event(event, "restart"):
+		_reset_player()
+	else:
+		return false
+	return true
 
 
 func _on_pad_button(button: JoyButton) -> void:
 	if player == null:
 		return
 	match button:
-		JOY_BUTTON_RIGHT_SHOULDER:
-			player.gear_up()
-		JOY_BUTTON_LEFT_SHOULDER:
-			player.gear_down()
-		JOY_BUTTON_BACK:
-			_reset_player()
-		JOY_BUTTON_Y:
-			_next_view()
 		JOY_BUTTON_A:
 			if _from_menu and results.visible:
 				_to_menu()
@@ -560,8 +574,21 @@ func _on_pad_button(button: JoyButton) -> void:
 				_to_menu()
 			else:
 				pause_menu.open()
-		JOY_BUTTON_X:
-			player.recovery.request()
+
+
+## After a change in Options (from the pause menu): show it at once.
+func _apply_settings() -> void:
+	hud_mode = GameSettings.hud_style
+	modern_hud.glass = GameSettings.glass
+	audio.music_on = GameSettings.race_music
+	_play_music()
+	if player and player.ai == null:
+		player.engine.automatic = GameSettings.transmission != "manual"
+
+
+func _play_music() -> void:
+	var own := int(game.settings.get_string(_track_section, "cd track", "0"))
+	audio.play_music(game.install_dir, GameSettings.music_track(own))
 
 
 func _on_player_finished() -> void:
@@ -579,6 +606,7 @@ func _give_player_to_ai() -> void:
 		player.steer_left = false
 		player.steer_right = false
 		player.steer_axis = 0.0
+		player.engine.automatic = true
 		var ai := AIDriver.new(brain, player)
 		ai.is_speedway = _track_section.to_lower().begins_with("speedway")
 		ai.is_mineshaft = _track_section.to_lower().begins_with("mineshaft")
@@ -593,7 +621,7 @@ func _to_menu() -> void:
 
 ## Losing the window (alt-tab) pauses a race in progress.
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and player and pause_menu and not results.visible 			and _screenshot_path == "" and not _autopilot:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and player and pause_menu and not results.visible and GameSettings.pause_on_focus_loss and _screenshot_path == "" and not _autopilot:
 		pause_menu.open()
 
 
@@ -672,6 +700,8 @@ func _on_lighting_toggled(on: bool) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _on_action_event(event):
+		return
 	if event is InputEventJoypadButton:
 		var jb := event as InputEventJoypadButton
 		if jb.pressed:
@@ -698,37 +728,29 @@ func _unhandled_input(event: InputEvent) -> void:
 				if not grid.is_empty():
 					_camera_mode = "free"
 					_camera_to_pole()
-			KEY_V:
-				_next_view()
 			KEY_F:
 				_camera_mode = "free" if _camera_mode == "chase" else "chase"
 				race_cam.reset()
 				if _camera_mode == "free":
 					_sync_angles()
 					car_nodes[_player_index].visible = true
-			KEY_A:
-				if player and _camera_mode == "chase":
-					player.gear_up()
-			KEY_Z:
-				if player and _camera_mode == "chase":
-					player.gear_down()
-			KEY_R:
-				if player:
-					_reset_player()
-			KEY_T:
-				if player:
-					player.recovery.request()
 			KEY_M:
 				audio.toggle_music()
+				GameSettings.race_music = audio.music_on
+				GameSettings.save()
 			KEY_TAB:
 				$UI/Panel.visible = not $UI/Panel.visible
 				_menu_pinned = $UI/Panel.visible
 			KEY_F1:
 				hud_mode = (hud_mode + 1) % HUD_MODES.size()
+				GameSettings.hud_style = hud_mode
+				GameSettings.save()
 				_recovery_note = HUD_MODES[hud_mode]
 				_recovery_note_until = Time.get_ticks_msec() + 1200
 			KEY_F2:
 				modern_hud.glass = not modern_hud.glass
+				GameSettings.glass = modern_hud.glass
+				GameSettings.save()
 				_recovery_note = "HUD: see-through" if modern_hud.glass else "HUD: solid"
 				_recovery_note_until = Time.get_ticks_msec() + 1200
 			KEY_ENTER, KEY_KP_ENTER:
@@ -772,6 +794,8 @@ func _process(delta: float) -> void:
 func _next_view() -> void:
 	if _camera_mode == "chase":
 		race_cam.next_view()
+		GameSettings.camera = race_cam.view
+		GameSettings.save()
 	_camera_mode = "chase"
 
 

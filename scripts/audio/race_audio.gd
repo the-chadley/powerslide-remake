@@ -66,6 +66,7 @@ func _ready() -> void:
 		_beeps.append(_one_shot("data/sfx/beeps/8bst%d.its" % (i + 1), false))
 	_music = AudioStreamPlayer.new()
 	_music.name = "Music"
+	_music.bus = "Music"
 	add_child(_music)
 
 
@@ -73,6 +74,7 @@ func _one_shot(path: String, loop: bool) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	p.stream = ITSSound.load(_archive, path, loop)
 	p.name = path.get_file().get_basename()
+	p.bus = "Effects"
 	add_child(p)
 	return p
 
@@ -100,6 +102,7 @@ func setup_race(cars: Array[PhysicsVehicle], car_nodes: Array[Node3D], folders: 
 			p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 			p.unit_size = ENGINE_DISTANCE
 			p.max_db = 0.0
+			p.bus = "Effects"
 			p.position = Vector3.ZERO
 			car_nodes[i].add_child(p)
 			players[k] = p

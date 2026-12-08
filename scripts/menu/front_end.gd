@@ -21,7 +21,7 @@ extends Control
 ##
 ## Started with race arguments (--track=... etc., as the tests and
 ## screenshots use), it goes straight to the race scene. For checking the
-## menus: --menu-step=<mode|difficulty|track|car|driver> opens on that step
+## menus: --menu-step=<mode|difficulty|track|car|driver|options[tab]> opens on that step
 ## and --menu-shot=<png path> saves a screenshot after a moment and quits;
 ## --menu-go picks the selected card on that step (on the driver step that
 ## starts the race, where --screenshot etc. then apply as usual).
@@ -104,12 +104,16 @@ var _font: Font
 var _over: AudioStreamPlayer
 var _down: AudioStreamPlayer
 var _music: AudioStreamPlayer
+var _menu_input: MenuInput
+var _options: OptionsMenu
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	focus_mode = Control.FOCUS_ALL
 	get_tree().paused = false
+	GameSettings.ensure_loaded()
+	GameSettings.apply_display(get_viewport())
 	if _wants_race_directly():
 		get_tree().change_scene_to_file.call_deferred(RACE_SCENE)
 		return
@@ -126,6 +130,7 @@ func _ready() -> void:
 	_over = _sound("data/gameshell/over.its")
 	_down = _sound("data/gameshell/down.its")
 	_music = AudioStreamPlayer.new()
+	_music.bus = "Music"
 	add_child(_music)
 	var cd := int(game.settings.get_string("", "game shell cd track", "0"))
 	var mp3_path := dir.path_join("music").path_join("%d.mp3" % cd)
@@ -136,9 +141,14 @@ func _ready() -> void:
 		_music.stream = mp3
 		_music.volume_db = linear_to_db(0.6)
 		_music.play()
-	var input := MenuInput.new()
-	input.command.connect(_on_command)
-	add_child(input)
+	_menu_input = MenuInput.new()
+	_menu_input.command.connect(_on_command)
+	add_child(_menu_input)
+	_options = OptionsMenu.new()
+	_options.set_sounds(_over.stream, _down.stream)
+	_options.closed.connect(func() -> void:
+		_menu_input.set_deferred("enabled", true))
+	add_child(_options)
 	_restore()
 	grab_focus()
 	_debug_args()
@@ -149,6 +159,12 @@ func _debug_args() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--menu-step="):
 			var want := arg.trim_prefix("--menu-step=").to_lower()
+			if want.begins_with("options"):
+				# --menu-step=options or options2 (the tab, from 0).
+				_go(Step.MODE)
+				open_options()
+				_options._set_tab(int(want.trim_prefix("options")))
+				continue
 			var i := STEP_TITLES.map(func(s: String) -> String: return s.to_lower()).find(want)
 			_go(Step.TRACK)
 			_track = _items[0].key
@@ -190,6 +206,7 @@ func _sound(path: String) -> AudioStreamPlayer:
 			p.stream = ITSSound.load(a, path, false)
 			break
 	p.volume_db = linear_to_db(0.7)
+	p.bus = "Effects"
 	add_child(p)
 	return p
 
@@ -267,8 +284,8 @@ func _build_items(step: Step) -> Array[Dictionary]:
 				"desc": "One race against the original's AI drivers on the track of your choice."})
 			out.append({"key": "time trial", "name": "Time Trial", "strip": "time.bmp", "frames": 4, "enabled": true,
 				"desc": "Just you and the clock. Set your best lap with no one in the way."})
-			out.append({"key": "options", "name": "Options", "strip": "option.bmp", "frames": 4, "enabled": false,
-				"desc": "Controls, sound, graphics and HUD settings. Coming in a later update; in a race, F1 and F2 change the HUD and M the music."})
+			out.append({"key": "options", "name": "Options", "strip": "option.bmp", "frames": 4, "enabled": true,
+				"desc": "Controls, sound, display and HUD settings. Also in the pause menu during a race."})
 			out.append({"key": "exit", "name": "Exit", "strip": "exit.bmp", "frames": 4, "enabled": true,
 				"desc": "Leave Powerslide."})
 		Step.DIFFICULTY:
@@ -339,6 +356,8 @@ func _pick() -> void:
 			match item.key:
 				"exit":
 					get_tree().quit()
+				"options":
+					open_options()
 				"time trial":
 					_mode = "time trial"
 					_go(Step.TRACK)
@@ -357,6 +376,11 @@ func _pick() -> void:
 			_go(Step.DRIVER)
 		Step.DRIVER:
 			_start_race(item.key)
+
+
+func open_options() -> void:
+	_menu_input.enabled = false
+	_options.open()
 
 
 func _back() -> void:
@@ -393,7 +417,7 @@ func _start_race(driver: String) -> void:
 # --- Input -------------------------------------------------------------
 
 func _gui_input(event: InputEvent) -> void:
-	if _loading or _error != "":
+	if _loading or _error != "" or (_options and _options.is_open()):
 		return
 	if event is InputEventMouseMotion:
 		var p := _to_stage((event as InputEventMouseMotion).position)
@@ -426,7 +450,7 @@ func _gui_input(event: InputEvent) -> void:
 ## Keyboard and controller, through MenuInput (stick and d-pad repeat
 ## one card at a time; nothing depends on GUI focus).
 func _on_command(cmd: String) -> void:
-	if _loading or _error != "":
+	if _loading or _error != "" or _options.is_open():
 		return
 	if _step == Step.TITLE:
 		if cmd in ["accept", "start"]:
