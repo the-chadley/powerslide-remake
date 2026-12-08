@@ -25,6 +25,7 @@ var _menu: MenuInput
 var _title_font: Font
 var _capture := ""            # action being rebound, "" when not
 var _capture_from := 0        # frame the capture started (its own press is ignored)
+var _text := ""               # the name being typed (capture "@name")
 var _note := ""
 var _note_until := 0
 var _hit: Array = []          # [Rect2, what, index, delta]
@@ -97,6 +98,8 @@ func _build() -> void:
 	_rows.clear()
 	match _tab:
 		0:
+			_rows.append({"label": "Your name", "name": true, "value": func() -> String: return GameSettings.player_name,
+				"help": "Shown in the lap records. Enter / A, then type it."})
 			_choice("Transmission", ["Automatic", "Manual"], func() -> int: return 0 if GameSettings.transmission == "auto" else 1,
 				func(i: int) -> void: GameSettings.transmission = "auto" if i == 0 else "manual",
 				"Manual: change gear yourself (Gear up / Gear down); in neutral, Gear down again for reverse.")
@@ -246,6 +249,11 @@ func _accept() -> void:
 		_capture = row.bind
 		_capture_from = Engine.get_process_frames()
 		_menu.enabled = false
+	elif row.has("name"):
+		_capture = "@name"
+		_text = GameSettings.player_name
+		_capture_from = Engine.get_process_frames()
+		_menu.enabled = false
 	elif row.has("press"):
 		row.press.call()
 		_changed()
@@ -261,6 +269,9 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 	if Engine.get_process_frames() <= _capture_from + 1:
 		return   # the press that started the capture
+	if _capture == "@name":
+		_type(event)
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key := (event as InputEventKey).physical_keycode
 		if key == KEY_ESCAPE:
@@ -282,6 +293,37 @@ func _input(event: InputEvent) -> void:
 			_end_capture("%s: %s" % [_label_of(_capture), GameSettings.pad_name(pad)])
 	elif _col == 0 and event is InputEventJoypadButton and event.pressed:
 		_flash("Press a key (Esc cancels)")
+
+
+## Typing the player's name: letters, Backspace, Enter keeps, Esc cancels.
+func _type(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and event.pressed:
+		var b := (event as InputEventJoypadButton).button_index
+		if b == JOY_BUTTON_B or b == JOY_BUTTON_START:
+			_end_capture("")
+		elif b == JOY_BUTTON_A:
+			_keep_name()
+		return
+	if not (event is InputEventKey and event.pressed):
+		return
+	var k := event as InputEventKey
+	match k.physical_keycode:
+		KEY_ESCAPE:
+			_end_capture("")
+		KEY_ENTER, KEY_KP_ENTER:
+			_keep_name()
+		KEY_BACKSPACE:
+			_text = _text.left(-1)
+		_:
+			if k.unicode >= 32 and _text.length() < 16 and not "{},|".contains(char(k.unicode)):
+				_text += char(k.unicode)
+
+
+func _keep_name() -> void:
+	var t := _text.strip_edges()
+	if t != "":
+		GameSettings.player_name = t
+	_end_capture("Name: " + GameSettings.player_name)
 
 
 func _end_capture(note: String) -> void:
@@ -420,7 +462,9 @@ func _draw() -> void:
 		y += row_h
 	# Help line for the current row, or the rebinding prompt.
 	var help := ""
-	if _capture != "":
+	if _capture == "@name":
+		help = "Type your name, Enter to keep it, Esc to cancel"
+	elif _capture != "":
 		help = ("Press a key for %s  (Esc cancels)" if _col == 0 else
 			"Press a controller button, or push a trigger or stick, for %s  (Start cancels)") % _label_of(_capture)
 	elif Time.get_ticks_msec() < _note_until:
@@ -441,7 +485,10 @@ func _draw_value(row: Dictionary, i: int, at: Vector2, h: float, on: bool, font:
 	var w := 420.0
 	var col := ORANGE if on else CREAM
 	var mid := at.y + h * 0.5
-	# Arrows either side.
+	# Arrows either side (not on the name box).
+	if row.has("name"):
+		_draw_name(row, i, at, h, on, font, w, col, mid)
+		return
 	var la := Rect2(at.x, at.y, 40, h)
 	var ra := Rect2(at.x + w - 40, at.y, 40, h)
 	for a in [[la, -1], [ra, 1]]:
@@ -460,6 +507,18 @@ func _draw_value(row: Dictionary, i: int, at: Vector2, h: float, on: bool, font:
 		draw_string(font, Vector2(at.x + w + 16, mid + 9), str(v), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, col)
 	else:
 		draw_string(font, Vector2(at.x + 40, mid + 9), row.value.call(), HORIZONTAL_ALIGNMENT_CENTER, w - 80, 24, col)
+
+
+func _draw_name(row: Dictionary, i: int, at: Vector2, h: float, on: bool, font: Font, w: float, col: Color, mid: float) -> void:
+	var typing := _capture == "@name" and on
+	var text: String = _text if typing else row.value.call()
+	if typing and int(Time.get_ticks_msec() / 400) % 2 == 0:
+		text += "_"
+	var box := Rect2(at.x, at.y + 3, w, h - 6)
+	draw_rect(box, Color(0, 0, 0, 0.45))
+	draw_rect(box, Color(ORANGE, 1.0 if typing else 0.25), false, 2.0 if typing else 1.0)
+	draw_string(font, Vector2(at.x, mid + 9), text, HORIZONTAL_ALIGNMENT_CENTER, w, 24, col)
+	_hit.append([box, "cell", i, 0])
 
 
 func _draw_binding(action: String, i: int, at: Vector2, h: float, on: bool, font: Font) -> void:

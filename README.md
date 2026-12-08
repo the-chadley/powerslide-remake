@@ -22,11 +22,14 @@ godot --headless --path . --script res://tests/race_test.gd    # full races: lap
 godot --headless --path . --script res://tests/menu_test.gd    # menus: every card's art, every driver's car
 godot --headless --path . --script res://tests/input_test.gd   # simulated controller in the menus and the pause menu
 godot --headless --path . --script res://tests/options_test.gd # settings file, Options screen, rebinding
+godot --headless --path . --script res://tests/save_test.gd    # lap records and personal bests
 ```
 
 Menus: left/right (d-pad or stick, which step one card at a time and repeat when held) to choose, Enter (controller A) to pick, Esc (controller B) to go back, and up/down on the track screen to change the laps. In a race, Esc or controller Start pauses everything and opens Resume, Restart race, Options and Quit to main menu; Start, Esc or B resumes. Switching away from the window pauses too. Enter or A on the results board goes back to the menus.
 
-Options (main menu or pause menu): Game (manual or automatic gears, starting camera, pause on focus loss), Display (windowed, borderless or exclusive fullscreen, window size, V-sync, frame rate limit, anti-aliasing), Sound (master, music and effects volume, music in races, and which of the original's tunes plays), HUD (style and see-through look) and Controls (one key and one controller input per driving action, rebindable, plus the stick dead zone). LB / RB or Page Up / Down switch tabs. Settings are saved to `user://settings.cfg` (on Windows `%APPDATA%/Godot/app_userdata/Powerslide Remake/settings.cfg`); F1, F2, M and the view key change and save them in a race too.
+Records: each track keeps the original's table of the 12 best laps, starting with its own made-up drivers and times from `hiscores.str`. As in the original, a finished race (or time trial) enters your best lap under your name (Options > Game), supercars don't count, and night Speedway shares Speedway's table. The remake also keeps your best lap on each track in each car and your best race time for each number of laps, and shows them on the track and car screens. Saved to `user://save.cfg`, next to the settings.
+
+Options (main menu or pause menu): Game (your name, manual or automatic gears, starting camera, pause on focus loss), Display (windowed, borderless or exclusive fullscreen, window size, V-sync, frame rate limit, anti-aliasing), Sound (master, music and effects volume, music in races, and which of the original's tunes plays), HUD (style and see-through look) and Controls (one key and one controller input per driving action, rebindable, plus the stick dead zone). LB / RB or Page Up / Down switch tabs. Settings are saved to `user://settings.cfg` (on Windows `%APPDATA%/Godot/app_userdata/Powerslide Remake/settings.cfg`); F1, F2, M and the view key change and save them in a race too.
 
 Driving (default keys, all rebindable in Options > Controls): arrow keys steer, accelerate and brake, Space is the handbrake, A/Z change gear (automatic box: Z twice for reverse), R restarts the race, T puts you back on track. V cycles the original's four views (bumper, chase low, chase, chase close). F toggles a free camera (right mouse to look, WASD to move). M turns the music on or off. F1 cycles the HUD: modern, the original dash in every view, or off. F2 switches the modern HUD between see-through (the default) and solid. Tab shows the track and car menu, which hides itself when the lights go green. After the finish, Enter (controller A) brings up the results straight away.
 
@@ -50,7 +53,7 @@ Crash recovery (a modern extra, not in the original): a car that stays upside do
 - `scripts/ai/` the original opponents: per-driver neural networks following each track's racing lines, and the original grid lineups per difficulty
 - `scripts/physics/` the original game's physics: track collision and surface types, car tuning, wheels and suspension, engine and gearbox, car-to-car bumps and slipstream
 - `scripts/menu/` the front end: title, mode, difficulty, track, car and driver screens drawn with the original menu art from `gameshell.pf` / `patch.pf`, and the settings it hands to the race
-- `scripts/core/` finds the game install, opens its archives and settings, converts coordinates, and the player's own settings (`game_settings.gd`: settings file, audio buses, driving controls)
+- `scripts/core/` finds the game install, opens its archives and settings, converts coordinates, the player's own settings (`game_settings.gd`: settings file, audio buses, driving controls) and records (`save_data.gd`)
 - `tests/` headless checks against the real install
 
 ## Status

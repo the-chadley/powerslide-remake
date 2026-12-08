@@ -305,8 +305,12 @@ func _build_items(step: Step) -> Array[Dictionary]:
 		Step.CAR:
 			for folder in _list("available cars"):
 				var art: Array = CAR_ART.get(folder.to_lower(), [folder.capitalize(), "card.bmp", ""])
+				var desc := "%d drivers" % _drivers_for(folder.to_lower()).size()
+				var best := SaveData.best_lap(String(_track.get("section", "")), folder.to_lower())
+				if best > 0.0:
+					desc += ". Your best lap on %s in it: %s" % [_track.name, RaceProgress.time_text(best)]
 				out.append({"key": folder.to_lower(), "name": art[0], "card": art[1], "stats": art[2], "enabled": true,
-					"desc": "%d drivers" % _drivers_for(folder.to_lower()).size()})
+					"desc": desc})
 		Step.DRIVER:
 			for d in _drivers_for(_car_folder):
 				var names: Array = DRIVER_NAMES.get(d, [d.capitalize(), ""])
@@ -713,9 +717,12 @@ func _draw_details() -> void:
 			right = "Laps  %d   (up/down to change)" % laps
 			text_w -= 420
 			if item.solo or _mode == "time trial":
-				_label(Vector2(panel.end.x - 420, y + 50), "No opponents" if not item.solo else "Solo track: no opponents", 24, MUTED)
+				_label(Vector2(panel.end.x - 420, y + 42), "No opponents" if not item.solo else "Solo track: no opponents", 24, MUTED)
 			else:
-				_label(Vector2(panel.end.x - 420, y + 50), "11 opponents, " + DIFFICULTY_TEXT[_difficulty][0], 24, MUTED)
+				_label(Vector2(panel.end.x - 420, y + 42), "11 opponents, " + DIFFICULTY_TEXT[_difficulty][0], 24, MUTED)
+			var lines := _record_lines(item.section, laps)
+			for q in lines.size():
+				_label(Vector2(panel.end.x - 420, y + 90 + q * 34), lines[q], 22, Color(CREAM, 0.85 * _fade))
 		Step.CAR:
 			text_w -= 520
 			_draw_stats(item, Vector2(panel.end.x - 500, panel.position.y + 18))
@@ -726,6 +733,31 @@ func _draw_details() -> void:
 	var desc: String = item.get("desc", "")
 	draw_multiline_string(_font, Vector2(x, y + 40), desc, HORIZONTAL_ALIGNMENT_LEFT, text_w, 21, 4,
 		Color(CREAM, 0.9 * _fade))
+
+
+## Lap record, your best lap and your best race on a track.
+func _record_lines(section: String, laps: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	var table := SaveData.records(game, section)
+	if not table.is_empty():
+		var e: Dictionary = table[0]
+		out.append("Lap record  %s  %s" % [RaceProgress.time_text(e.time), _record_name(e)])
+	var mine := SaveData.best_lap_any(section)
+	if not mine.is_empty():
+		out.append("Your best lap  %s  %s" % [RaceProgress.time_text(mine.time), CAR_ART.get(mine.car, [String(mine.car).capitalize()])[0]])
+	var race := SaveData.best_race(section, laps)
+	if race > 0.0:
+		out.append("Your best %d laps  %s" % [laps, RaceProgress.time_text(race)])
+	return out
+
+
+## A records entry's name: the player's, or for the original's made-up
+## entries the driver's menu name.
+static func _record_name(e: Dictionary) -> String:
+	var n := String(e.get("name", ""))
+	if n == "" or n.to_lower() == String(e.get("character", "")).to_lower():
+		return DRIVER_NAMES.get(String(e.get("character", "")).to_lower(), [n.capitalize()])[0]
+	return n
 
 
 ## The original's stat bars for a car, with their names.

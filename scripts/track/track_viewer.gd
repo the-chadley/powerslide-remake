@@ -91,6 +91,8 @@ var _finish_cam := Vector3.ZERO
 var _finish_handled := false
 var _results_rng := RandomNumberGenerator.new()
 var _track_section := ""
+## The player's car folder (for personal bests).
+var _player_folder := ""
 var _physics_steps := 0
 var race_cam := RaceCamera.new()
 var _cam_prev := Transform3D.IDENTITY
@@ -416,6 +418,7 @@ func _build_grid() -> void:
 	race_cam.reset()
 	audio.setup_race(world.vehicles, car_nodes, car_folders, player, collision.terrains)
 	_play_music()
+	_player_folder = car_folders[_player_index] if player and _player_index < car_folders.size() else ""
 	if player:
 		player.engine.automatic = GameSettings.transmission != "manual"
 	race = null
@@ -504,6 +507,8 @@ func _physics_process(_delta: float) -> void:
 	_physics_steps += 1
 	if race and world.race_on:
 		race.step()
+		if race.player().lap_completed and player.ai == null:
+			_on_player_lap()
 		if race.player_finished and not _finish_handled:
 			_on_player_finished()
 		if _finish_handled and not results.visible and race.race_time - race.player_finished_at > 10.0:
@@ -591,8 +596,47 @@ func _play_music() -> void:
 	audio.play_music(game.install_dir, GameSettings.music_track(own))
 
 
+# --- Records (scripts/core/save_data.gd) ---------------------------------------
+
+## Demo, test and screenshot runs leave the player's records alone.
+func _keeps_records() -> bool:
+	return not _autopilot and _drive_seconds <= 0.0 and _screenshot_path == ""
+
+
+func _on_player_lap() -> void:
+	var t := race.player()
+	if _keeps_records() and SaveData.enter_lap(_track_section, _player_folder, t.last_lap_time):
+		race.messages.append("Personal best lap: [%s]" % RaceProgress.time_text(t.last_lap_time))
+		SaveData.save()
+
+
+## As the original: the race's best lap goes in the track's lap records
+## (not in a supercar), and the race time against your best.
+func _enter_records() -> void:
+	if not _keeps_records():
+		return
+	var t := race.player()
+	if SaveData.enter_race(_track_section, race.laps, t.total_time):
+		race.messages.append("Best %d-lap race: [%s]" % [race.laps, RaceProgress.time_text(t.total_time)])
+	if not _player_folder.to_lower().begins_with("supercar"):
+		var driver := car_drivers[_player_index] if _player_index < car_drivers.size() else ""
+		var place := SaveData.enter_record(game, _track_section, GameSettings.player_name, driver, t.best_lap_time)
+		if place == 0:
+			race.messages.append("Track record updated: [%s]" % RaceProgress.time_text(t.best_lap_time))
+		elif place > 0:
+			race.messages.append("Lap records: %s place" % _ordinal(place + 1))
+	SaveData.save()
+
+
+static func _ordinal(n: int) -> String:
+	if n % 100 in [11, 12, 13]:
+		return "%dth" % n
+	return "%d%s" % [n, ["th", "st", "nd", "rd", "th", "th", "th", "th", "th", "th"][n % 10]]
+
+
 func _on_player_finished() -> void:
 	_finish_handled = true
+	_enter_records()
 	if player.ai == null:
 		_give_player_to_ai()
 

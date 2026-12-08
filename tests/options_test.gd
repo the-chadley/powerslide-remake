@@ -96,7 +96,7 @@ func _run() -> void:
 	root.add_child(om)
 	om.open()
 	await _frames()
-	_check(om._tab == 0 and om._rows.size() == 3, "opens on the Game tab")
+	_check(om._tab == 0 and om._rows.size() == 4, "opens on the Game tab")
 	await _tap(JOY_BUTTON_RIGHT_SHOULDER)
 	await _tap(JOY_BUTTON_RIGHT_SHOULDER)
 	_check(om._tab == 2, "RB moves through the tabs")
@@ -109,6 +109,20 @@ func _run() -> void:
 	_check(GameSettings.master == 0 and AudioServer.is_bus_mute(AudioServer.get_bus_index("Master")), "volume 0 mutes")
 	await _tap(JOY_BUTTON_LEFT_SHOULDER)
 	await _tap(JOY_BUTTON_LEFT_SHOULDER)
+	# Type a name.
+	await _tap_key(KEY_ENTER)
+	for c in ["BACKSPACE", "BACKSPACE", "BACKSPACE", "BACKSPACE", "BACKSPACE", "BACKSPACE"]:
+		await _tap_key(KEY_BACKSPACE)
+	for k: Key in [KEY_R, KEY_A, KEY_S, KEY_P]:
+		var e := InputEventKey.new()
+		e.physical_keycode = k
+		e.unicode = OS.get_keycode_string(k).unicode_at(0)
+		e.pressed = true
+		Input.parse_input_event(e)
+		await _frames(2)
+	await _tap_key(KEY_ENTER)
+	_check(GameSettings.player_name == "RASP" and om._capture == "", "typing a name for the lap records")
+	await _tap(JOY_BUTTON_DPAD_DOWN)
 	await _tap(JOY_BUTTON_DPAD_RIGHT)
 	_check(GameSettings.transmission == "manual", "right changes the transmission")
 
@@ -210,7 +224,7 @@ func _run() -> void:
 	race._apply_settings()
 	_check(race.player.engine.automatic, "changing it from the pause menu applies at once")
 	race.queue_free()
-	await _frames(5)
+	await _frames(30)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_PATH))
 	print("FAILURES: ", failures)
 	quit(1 if failures else 0)

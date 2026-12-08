@@ -5,7 +5,7 @@ extends RefCounted
 ## every scene reads the same values; load() runs once, on first use.
 ##
 ## Sections and keys:
-##   [game]     transmission, camera, pause_on_focus_loss
+##   [game]     player_name, transmission, camera, pause_on_focus_loss
 ##   [display]  window_mode, window_size, vsync, max_fps, msaa
 ##   [sound]    master, music, effects (0-10, as the original's sliders),
 ##              race_music, music_choice
@@ -57,6 +57,7 @@ static var _loaded := false
 static var _cfg := ConfigFile.new()
 static var _display_applied := false
 
+static var player_name := "Player"     # for the lap records
 static var transmission := "auto"     # auto or manual, as the original
 static var camera := 2                # RaceCamera.View, default Chase
 static var pause_on_focus_loss := true
@@ -82,6 +83,7 @@ static func ensure_loaded() -> void:
 	_loaded = true
 	_cfg = ConfigFile.new()
 	_cfg.load(file_path())   # a missing file just leaves the defaults
+	player_name = _cfg.get_value("game", "player_name", player_name)
 	transmission = _cfg.get_value("game", "transmission", transmission)
 	camera = _cfg.get_value("game", "camera", camera)
 	pause_on_focus_loss = _cfg.get_value("game", "pause_on_focus_loss", pause_on_focus_loss)
@@ -105,6 +107,7 @@ static func ensure_loaded() -> void:
 
 static func save() -> void:
 	ensure_loaded()
+	_cfg.set_value("game", "player_name", player_name)
 	_cfg.set_value("game", "transmission", transmission)
 	_cfg.set_value("game", "camera", camera)
 	_cfg.set_value("game", "pause_on_focus_loss", pause_on_focus_loss)
@@ -151,6 +154,7 @@ static func reset_to_defaults(controls_only := false) -> void:
 	if controls_only:
 		pad_deadzone = 15
 		return
+	player_name = "Player"
 	transmission = "auto"
 	camera = 2
 	pause_on_focus_loss = true
