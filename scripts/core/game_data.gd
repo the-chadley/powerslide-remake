@@ -34,6 +34,10 @@ func list_tracks() -> Array:
 		if de2 == "" or not data.has_file("data/tracks/%s/%s" % [folder, de2]):
 			continue
 		var display := settings.get_string(sec, "english", sec.trim_suffix(" parameters"))
+		# The night Speedway has the same English name as the day one; it
+		# isn't in the original's "available tracks" list (a hidden variant).
+		if sec.to_lower().contains("night") and not display.to_lower().contains("night"):
+			display += " (night)"
 		out.append({"section": sec, "name": display, "folder": folder, "de2": de2})
 	return out
 
