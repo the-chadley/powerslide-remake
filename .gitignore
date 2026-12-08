@@ -48,3 +48,9 @@ CMakeFiles/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# --- Godot ---
+/.godot/
+/android/
+*.translation
+export_presets.cfg
