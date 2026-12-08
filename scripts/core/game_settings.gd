@@ -6,7 +6,7 @@ extends RefCounted
 ##
 ## Sections and keys:
 ##   [game]     player_name, transmission, camera, pause_on_focus_loss, original_unlocks
-##   [display]  window_mode, window_size, vsync, max_fps, msaa
+##   [display]  window_mode, window_size, vsync, msaa
 ##   [sound]    master, music, effects (0-10, as the original's sliders),
 ##              race_music, music_choice
 ##   [hud]      style, glass
@@ -44,7 +44,10 @@ const RESERVED_BUTTONS := [JOY_BUTTON_START, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DP
 const WINDOW_MODES := ["Windowed", "Borderless fullscreen", "Fullscreen"]
 const WINDOW_SIZES := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1080),
 	Vector2i(2560, 1440), Vector2i(3440, 1440), Vector2i(3840, 2160)]
-const FPS_CAPS := [0, 60, 120, 144, 165, 240]
+## The game draws at a locked 60 frames a second, the physics rate (an
+## uncapped frame rate with v-sync off ran the GPU flat out on the pause
+## screen and could crash the driver).
+const FPS := 60
 const MSAA := ["Off", "2x", "4x", "8x"]
 const HUD_STYLES := ["Modern", "Original dash", "Off"]
 const CAMERAS := ["Bumper", "Chase low", "Chase", "Chase close"]
@@ -66,7 +69,6 @@ static var original_unlocks := false
 static var window_mode := 0
 static var window_size := Vector2i(1600, 900)
 static var vsync := true
-static var max_fps := 0
 static var msaa := 1
 static var master := 10
 static var music := 7                 # the original's defaults: 7 of 10
@@ -93,7 +95,6 @@ static func ensure_loaded() -> void:
 	window_mode = _cfg.get_value("display", "window_mode", window_mode)
 	window_size = _cfg.get_value("display", "window_size", window_size)
 	vsync = _cfg.get_value("display", "vsync", vsync)
-	max_fps = _cfg.get_value("display", "max_fps", max_fps)
 	msaa = _cfg.get_value("display", "msaa", msaa)
 	master = _cfg.get_value("sound", "master", master)
 	music = _cfg.get_value("sound", "music", music)
@@ -118,7 +119,8 @@ static func save() -> void:
 	_cfg.set_value("display", "window_mode", window_mode)
 	_cfg.set_value("display", "window_size", window_size)
 	_cfg.set_value("display", "vsync", vsync)
-	_cfg.set_value("display", "max_fps", max_fps)
+	if _cfg.has_section_key("display", "max_fps"):
+		_cfg.erase_section_key("display", "max_fps")
 	_cfg.set_value("display", "msaa", msaa)
 	_cfg.set_value("sound", "master", master)
 	_cfg.set_value("sound", "music", music)
@@ -166,7 +168,6 @@ static func reset_to_defaults(controls_only := false) -> void:
 	window_mode = 0
 	window_size = Vector2i(1600, 900)
 	vsync = true
-	max_fps = 0
 	msaa = 1
 	master = 10
 	music = 7
@@ -220,7 +221,7 @@ static func apply_display(viewport: Viewport, force := false) -> void:
 	ensure_loaded()
 	if viewport:
 		viewport.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X][clampi(msaa, 0, 3)]
-	Engine.max_fps = max_fps
+	Engine.max_fps = FPS
 	if DisplayServer.get_name() == "headless" or (_display_applied and not force):
 		return
 	_display_applied = true

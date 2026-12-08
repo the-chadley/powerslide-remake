@@ -9,9 +9,9 @@ extends Control
 ##   top right     lap, current lap time (the last lap's for 3 s after the
 ##                 line, as on the original dash) and best lap
 ##   bottom right  compact rev dial with speed and gear
-##   top centre    next-corner hint: chevrons and the way it turns, fading in
-##                 ahead of sharp bends; a "Wrong way" banner if you turn round
-## It replaces the original's red direction arrow. Drawn every frame from
+##   top centre    a red arrow pointing the way to go, like the original's
+##                 (it points back if you turn round)
+## Drawn every frame from
 ## RaceProgress; nothing here affects the race.
 ##
 ## Analog instruments, styled per car after each car's original rev counter
@@ -72,10 +72,6 @@ const SUPERCAR_COLOURS := {
 }
 const REDLINE := 7500.0
 const MAX_RPM := 10000.0
-const BEND_MIN := deg_to_rad(40.0)
-const HINT_FROM := 40.0      # distance ahead (units) the hint looks from
-const HINT_TO := 420.0       # and to
-const WRONG_WAY_SECONDS := 1.5
 
 var _vehicle: PhysicsVehicle
 var _race: RaceProgress
@@ -85,10 +81,8 @@ var _map_points := PackedVector2Array()   # lap line, top-down, unit square
 var _map_scale := 1.0
 var _map_origin := Vector2.ZERO
 var _seg_dir: Array[Vector2] = []         # top-down direction of each segment
-var _seg_turn := PackedFloat32Array()     # signed turn at the start of each segment (right +)
-var _wrong_way := 0.0
-var _hint_alpha := 0.0
-var _hint := {}                           # {dir, chevrons, distance}
+var _arrow := 0.0                         # direction arrow, radians clockwise from ahead
+const ARROW_AHEAD := 120.0                # how far along the lap line it points
 var _font: Font
 ## See-through instruments, like the floating gauges of modern racers:
 ## faces and plates let the track show through. Toggled in the viewer (F2).
@@ -247,8 +241,11 @@ static func _make_material(kind: String, px: int) -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 
+## map_line: what the mini-map draws, the AI's racing line when there is
+## one (the lap line zigzags between its gates on some tracks, Mineshafted
+## most of all); the lap line otherwise.
 func setup(vehicle: PhysicsVehicle, race: RaceProgress, track: LapTrack, names: Array[String],
-		car_folder := "", driver := "") -> void:
+		car_folder := "", driver := "", map_line := PackedVector3Array()) -> void:
 	_t = theme_for(car_folder, driver)
 	if vehicle:
 		for kind: String in [_t.bezel, _t.panel, _t.face_tex]:
@@ -258,36 +255,29 @@ func setup(vehicle: PhysicsVehicle, race: RaceProgress, track: LapTrack, names: 
 	_race = race
 	_track = track
 	_names = names
-	_wrong_way = 0.0
-	_hint_alpha = 0.0
-	_hint = {}
+	_arrow = 0.0
 	_map_points.clear()
 	_seg_dir.clear()
-	_seg_turn.clear()
 	if track == null:
 		return
 	# Top-down: x right, the game's z (forward) up the screen.
+	var drawn := map_line if map_line.size() > 10 else track.positions
 	var lo := Vector2(INF, INF)
 	var hi := Vector2(-INF, -INF)
-	for p in track.positions:
+	for p in drawn:
 		var q := Vector2(p.x, -p.z)
 		lo = lo.min(q)
 		hi = hi.max(q)
 	var span := maxf(hi.x - lo.x, hi.y - lo.y)
 	_map_scale = 1.0 / maxf(span, 1.0)
 	_map_origin = (lo + hi) * 0.5
-	for p in track.positions:
+	for p in drawn:
 		_map_points.append(_top(p))
 	var n := track.size()
 	for q in n:
 		var a := track.positions[q]
 		var b := track.positions[(q + 1) % n]
 		_seg_dir.append(Vector2(b.x - a.x, -(b.z - a.z)).normalized())
-	for q in n:
-		var prev := _seg_dir[(q - 1 + n) % n]
-		var cur := _seg_dir[q]
-		# Screen y points down, so a positive cross is a clockwise (right) turn.
-		_seg_turn.append(atan2(prev.x * cur.y - prev.y * cur.x, prev.dot(cur)))
 
 
 ## Game position to the mini-map's unit square, centred on 0.
@@ -301,45 +291,30 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+## The direction arrow, as the original's red arrow: it points at the lap
+## line a little way ahead, so it swings round ahead of a bend and points
+## back if you turn round.
 func _update_direction(delta: float) -> void:
 	var t := _race.player()
 	var seg := t.segment()
-	# Wrong way: heading against the lap line while moving.
-	var heading := Vector2(_vehicle.rot.z.x, -_vehicle.rot.z.z).normalized()
-	var against := heading.dot(_seg_dir[seg]) < -0.5 and _vehicle.speedometer() > 15.0
-	_wrong_way = _wrong_way + delta if against and _vehicle.race_started else 0.0
-	# Next sharp bend ahead along the lap line.
 	var n := _track.size()
 	var on_line := _track.project(seg, _vehicle.pos)
-	var dist := -on_line.distance_to(_track.positions[seg])
-	var found := {}
+	var left := ARROW_AHEAD + on_line.distance_to(_track.positions[seg])
 	var q := seg
+	var target := _track.positions[(seg + 1) % n]
 	for k in n:
-		dist += _track.seg_len[q]
+		if left <= _track.seg_len[q]:
+			var a := _track.positions[q]
+			var b := _track.positions[(q + 1) % n]
+			target = a.lerp(b, left / maxf(_track.seg_len[q], 0.001))
+			break
+		left -= _track.seg_len[q]
 		q = (q + 1) % n
-		if dist > HINT_TO:
-			break
-		if dist < HINT_FROM or absf(_seg_turn[q]) < deg_to_rad(10.0):
-			continue
-		# Add up the bend: turns the same way within the next 180 units.
-		var total := 0.0
-		var run := 0.0
-		var r := q
-		while run < 180.0:
-			if signf(_seg_turn[r]) == signf(_seg_turn[q]):
-				total += _seg_turn[r]
-			run += _track.seg_len[r]
-			r = (r + 1) % n
-			if r == q:
-				break
-		if absf(total) >= BEND_MIN:
-			var deg := rad_to_deg(absf(total))
-			found = {"dir": signf(total), "chevrons": 1 if deg < 70.0 else (2 if deg < 110.0 else 3), "distance": dist}
-			break
-	if not found.is_empty():
-		_hint = found
-	var want := 0.0 if found.is_empty() or _wrong_way > 0.0 else 1.0
-	_hint_alpha = move_toward(_hint_alpha, want, delta * 3.0)
+		target = _track.positions[q]
+	var fwd := Vector2(_vehicle.rot.z.x, _vehicle.rot.z.z).normalized()
+	var d := Vector2(target.x - _vehicle.pos.x, target.z - _vehicle.pos.z)
+	var want := atan2(d.dot(Vector2(fwd.y, -fwd.x)), d.dot(fwd))
+	_arrow = lerp_angle(_arrow, want, 1.0 - exp(-delta * 8.0))
 
 
 func _draw() -> void:
@@ -455,7 +430,7 @@ func _draw_map(vh: float, u: float) -> void:
 		pts.append(pts[0])
 		draw_polyline(pts, Color(_t.text, 0.8), 4.0 * u, true)
 		# Start/finish line.
-		var a := pts[0]
+		var a := c + _top(_track.positions[0]) * k
 		var dir := _seg_dir[0] if not _seg_dir.is_empty() else Vector2.RIGHT
 		var side := Vector2(-dir.y, dir.x) * 9.0 * u
 		draw_line(a - side, a + side, _t.accent, 3.0 * u)
@@ -647,32 +622,20 @@ func _textured_circle(c: Vector2, r: float, tex: Texture2D, col: Color) -> void:
 
 
 func _draw_direction(vw: float, vh: float, u: float) -> void:
-	var cx := vw * 0.5
-	var y := 70.0 * u
-	if _wrong_way > WRONG_WAY_SECONDS:
-		var blink := fmod(_wrong_way, 0.8) < 0.55
-		var w := 360.0 * u
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.75, 0.08, 0.06, 0.85 if blink else 0.6)
-		sb.set_corner_radius_all(int(10 * u))
-		draw_style_box(sb, Rect2(cx - w / 2.0, y - 46 * u, w, 70 * u))
-		_text(Vector2(cx - w / 2.0, y + 6 * u), "Wrong way", 44.0 * u, _t.text, HORIZONTAL_ALIGNMENT_CENTER, w)
-		return
-	if _hint_alpha <= 0.01 or _hint.is_empty():
-		return
-	var a := _hint_alpha
-	var dir: float = _hint.dir
-	var n: int = _hint.chevrons
-	var size_px := 34.0 * u
-	var gap := 26.0 * u
-	var total_w := gap * (n - 1)
-	for k in n:
-		var x := cx - total_w / 2.0 + gap * k
-		var tip := Vector2(x + dir * size_px * 0.45, y)
-		var back := Vector2(x - dir * size_px * 0.45, 0.0)
-		var pts := PackedVector2Array([back + Vector2(0, y - size_px * 0.6), tip, back + Vector2(0, y + size_px * 0.6)])
-		draw_polyline(pts, Color(0, 0, 0, 0.5 * a), 12.0 * u, true)
-		draw_polyline(pts, Color(_t.accent, a), 7.0 * u, true)
-	var label: String = ["", "", "Sharp ", "Hairpin "][n] + ("right" if dir > 0 else "left")
-	label = label.capitalize() if n == 1 else label
-	_text(Vector2(cx - 150 * u, y + 52 * u), label, 22.0 * u, Color(_t.text, a), HORIZONTAL_ALIGNMENT_CENTER, 300 * u)
+	# A thick red arrow, tipped forward a little as if it lay flat ahead of
+	# the car (the original's was a 3D arrow above the track).
+	var c := Vector2(vw * 0.5, 92.0 * u)
+	var rot := Transform2D(_arrow, Vector2.ZERO)
+	var squash := Vector2(1.4, 0.9)
+	var shape := PackedVector2Array([Vector2(0, -52), Vector2(40, -6), Vector2(16, -6), Vector2(16, 44),
+		Vector2(-16, 44), Vector2(-16, -6), Vector2(-40, -6)])
+	var pts := PackedVector2Array()
+	var shadow := PackedVector2Array()
+	for p in shape:
+		var q := (rot * p) * squash * u
+		pts.append(c + q)
+		shadow.append(c + q + Vector2(0, 7 * u))
+	draw_colored_polygon(shadow, Color(0.25, 0.0, 0.0, 0.85))
+	draw_colored_polygon(pts, Color(0.92, 0.1, 0.06))
+	pts.append(pts[0])
+	draw_polyline(pts, Color(1.0, 0.55, 0.45), 2.5 * u, true)

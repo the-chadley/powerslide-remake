@@ -666,8 +666,10 @@ func _process(delta: float) -> void:
 func _spacing() -> float:
 	if _items.is_empty():
 		return 1.0
+	if _step == Step.MODE:
+		return _mode_card_height() * _mode_aspect() / _items.size() + 72.0
 	var base := _card_size(_items[0])
-	if _step == Step.MODE or _step == Step.DIFFICULTY:
+	if _step == Step.DIFFICULTY:
 		return base.x + 72.0
 	return base.x * 0.82 + 36.0
 
@@ -791,10 +793,25 @@ func _card_size(item: Dictionary) -> Vector2:
 		if t == null:
 			return Vector2(200, 200)
 		var frame := Vector2(t.get_width(), t.get_height() / float(item.frames))
-		return frame * (230.0 / frame.y if _step == Step.MODE else 200.0 / frame.y)
+		return frame * (_mode_card_height() / frame.y if _step == Step.MODE else 200.0 / frame.y)
 	var tex := _art(item.card)
 	var s := Vector2(tex.get_size()) if tex else Vector2(310, 220)
 	return s * (440.0 / s.y if _step == Step.DRIVER else 300.0 / s.y)
+
+
+func _mode_aspect() -> float:
+	var aspect := 0.0
+	for it in _items:
+		var t := _art(it.get("strip", ""))
+		aspect += t.get_width() / (t.get_height() / float(it.frames)) if t else 1.0
+	return aspect
+
+
+## Mode cards are 230 high, or less so the whole row fits the screen.
+func _mode_card_height() -> float:
+	var aspect := _mode_aspect()
+	var room := _stage().x - 200.0 - 72.0 * maxf(_items.size() - 1, 0.0)
+	return minf(230.0, room / maxf(aspect, 0.01))
 
 
 func _draw_cards() -> void:

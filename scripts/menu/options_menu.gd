@@ -128,12 +128,6 @@ func _build() -> void:
 					GameSettings.vsync = i == 0
 					_apply_display(),
 				"On stops tearing. Off lowers input lag a little.")
-			_choice("Frame rate limit", GameSettings.FPS_CAPS.map(func(v: int) -> String: return "Unlimited" if v == 0 else "%d fps" % v),
-				func() -> int: return maxi(0, GameSettings.FPS_CAPS.find(GameSettings.max_fps)),
-				func(i: int) -> void:
-					GameSettings.max_fps = GameSettings.FPS_CAPS[i]
-					_apply_display(),
-				"The physics always runs at the original's 60 steps a second; this only limits drawing.")
 			_choice("Anti-aliasing", GameSettings.MSAA, func() -> int: return GameSettings.msaa,
 				func(i: int) -> void:
 					GameSettings.msaa = i

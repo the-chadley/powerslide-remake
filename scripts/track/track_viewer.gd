@@ -518,9 +518,11 @@ func _build_grid() -> void:
 	fox_hud.setup(fox, world.vehicles, _display_names(), _player_index)
 	_fox_marker.visible = fox != null
 	var me := _player_index if player else -1
+	var map_brain := AIDriverData.load(game.data, folder, _difficulty, 0)
 	modern_hud.setup(player, race, lap_track, names,
 		car_folders[me] if me >= 0 and me < car_folders.size() else "",
-		car_drivers[me] if me >= 0 and me < car_drivers.size() else "")
+		car_drivers[me] if me >= 0 and me < car_drivers.size() else "",
+		map_brain.line_pos if map_brain else PackedVector3Array())
 	if _autopilot:
 		_give_player_to_ai()
 	if _drive_seconds > 0.0:
