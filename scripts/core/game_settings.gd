@@ -5,7 +5,7 @@ extends RefCounted
 ## every scene reads the same values; load() runs once, on first use.
 ##
 ## Sections and keys:
-##   [game]     player_name, transmission, camera, pause_on_focus_loss
+##   [game]     player_name, transmission, camera, pause_on_focus_loss, original_unlocks
 ##   [display]  window_mode, window_size, vsync, max_fps, msaa
 ##   [sound]    master, music, effects (0-10, as the original's sliders),
 ##              race_music, music_choice
@@ -61,6 +61,8 @@ static var player_name := "Player"     # for the lap records
 static var transmission := "auto"     # auto or manual, as the original
 static var camera := 2                # RaceCamera.View, default Chase
 static var pause_on_focus_loss := true
+## The original's locked tracks, cars and difficulties (scripts/core/unlocks.gd).
+static var original_unlocks := false
 static var window_mode := 0
 static var window_size := Vector2i(1600, 900)
 static var vsync := true
@@ -87,6 +89,7 @@ static func ensure_loaded() -> void:
 	transmission = _cfg.get_value("game", "transmission", transmission)
 	camera = _cfg.get_value("game", "camera", camera)
 	pause_on_focus_loss = _cfg.get_value("game", "pause_on_focus_loss", pause_on_focus_loss)
+	original_unlocks = _cfg.get_value("game", "original_unlocks", original_unlocks)
 	window_mode = _cfg.get_value("display", "window_mode", window_mode)
 	window_size = _cfg.get_value("display", "window_size", window_size)
 	vsync = _cfg.get_value("display", "vsync", vsync)
@@ -111,6 +114,7 @@ static func save() -> void:
 	_cfg.set_value("game", "transmission", transmission)
 	_cfg.set_value("game", "camera", camera)
 	_cfg.set_value("game", "pause_on_focus_loss", pause_on_focus_loss)
+	_cfg.set_value("game", "original_unlocks", original_unlocks)
 	_cfg.set_value("display", "window_mode", window_mode)
 	_cfg.set_value("display", "window_size", window_size)
 	_cfg.set_value("display", "vsync", vsync)
@@ -158,6 +162,7 @@ static func reset_to_defaults(controls_only := false) -> void:
 	transmission = "auto"
 	camera = 2
 	pause_on_focus_loss = true
+	original_unlocks = false
 	window_mode = 0
 	window_size = Vector2i(1600, 900)
 	vsync = true

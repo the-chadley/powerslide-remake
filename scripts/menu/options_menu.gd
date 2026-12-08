@@ -107,6 +107,9 @@ func _build() -> void:
 				func(i: int) -> void: GameSettings.camera = i, "The view each race starts in; change view in a race to switch.")
 			_choice("Pause when the window loses focus", ["On", "Off"], func() -> int: return 0 if GameSettings.pause_on_focus_loss else 1,
 				func(i: int) -> void: GameSettings.pause_on_focus_loss = i == 0)
+			_choice("Original unlocks", ["Off", "On"], func() -> int: return 1 if GameSettings.original_unlocks else 0,
+				func(i: int) -> void: GameSettings.original_unlocks = i == 1,
+				"On: start with three tracks, four cars and Novice, and win championships to open the rest, as the original did.")
 		1:
 			_choice("Window", GameSettings.WINDOW_MODES, func() -> int: return GameSettings.window_mode,
 				func(i: int) -> void:

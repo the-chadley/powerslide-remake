@@ -273,11 +273,32 @@ func _text_file(path: String) -> String:
 func _go(step: Step) -> void:
 	_step = step
 	_items = _build_items(step)
+	_apply_locks(step)
 	var i: int = _sel.get(step, _default_selection(step))
-	_sel[step] = clampi(i, 0, maxi(_items.size() - 1, 0))
+	i = clampi(i, 0, maxi(_items.size() - 1, 0))
+	if not _items.is_empty() and not _items[i].enabled:
+		for k in _items.size():
+			if _items[k].enabled:
+				i = k
+				break
+	_sel[step] = i
 	_cursor = _sel[step]
 	_scroll = _view_target()
 	_fade = 0.0
+
+
+## With Options > Original unlocks on, close what hasn't been won yet.
+func _apply_locks(step: Step) -> void:
+	for item in _items:
+		var lock := ""
+		match step:
+			Step.DIFFICULTY: lock = Unlocks.difficulty_lock(item.key)
+			Step.TRACK: lock = Unlocks.lock_of(String(item.section).trim_suffix(" parameters"))
+			Step.CAR: lock = Unlocks.lock_of(item.key)
+		if lock != "":
+			item.enabled = false
+			item["locked"] = true
+			item.desc = lock + ". " + String(item.get("desc", ""))
 
 
 func _default_selection(step: Step) -> int:
@@ -808,7 +829,9 @@ func _draw_cards() -> void:
 			if t:
 				draw_texture_rect(t, r, false, Color(1, 1, 1, a))
 			draw_rect(r, Color(ORANGE if selected else Color(0, 0, 0), a), false, 3.0 if selected else 2.0)
-		if item.get("solo", false) and _mode != "time trial" and _mode != "fox":
+		if item.get("locked", false):
+			_badge(Vector2(r.end.x - 12, r.position.y + 12), "LOCKED", a)
+		elif item.get("solo", false) and _mode != "time trial" and _mode != "fox":
 			_badge(Vector2(r.end.x - 12, r.position.y + 12), "SOLO", a)
 		if _step == Step.CHAMP and _champ:
 			var badge := _champ_badge(i)

@@ -11,7 +11,8 @@ extends RefCounted
 ## lap on a track (racetimes.str "emergent gun times").
 ##
 ## The original also unlocked tracks and cars as you won; the installed
-## game ships with everything unlocked, and so does the remake.
+## game ships with everything unlocked, and so does the remake unless
+## Options > Original unlocks is on (scripts/core/unlocks.gd).
 ##
 ## In progress, the championship lives in SaveData (key "current"), so it
 ## can be carried on after quitting the game; awards are kept under
