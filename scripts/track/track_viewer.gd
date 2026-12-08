@@ -8,17 +8,19 @@ extends Node3D
 ## up/down (automatic box: Z twice for reverse), R restarts the race.
 ## Controller (XInput/Xbox layout): right trigger accelerate, left trigger
 ## brake, left stick or d-pad steer, A handbrake, RB/LB gear up/down,
-## Y camera, Back restart.
+## Y change view, Back restart.
 ## F switches between the chase camera and a free camera (right mouse to
 ## look, WASD to move, Q/E down/up, Shift faster, wheel changes speed).
-## L toggles lighting mode, C puts the free camera behind your car.
+## V (controller Y) cycles the original's four views: bumper, chase low,
+## chase and chase close. L toggles lighting mode, C puts the free camera
+## behind your car.
 ##
 ## Command line (after "--"):
 ##   --track=<folder>        open this track, e.g. --track=desert
 ##   --car=<car name>        your car, e.g. --car=mustang
 ##   --skin=<driver>         its paint job, e.g. --skin=pablo
 ##   --difficulty=<easy|medium|hard|insane>  opponents (default medium)
-##   --camera=<chase|grid|high|overview>  starting camera
+##   --camera=<bumper|low|chase|close|grid|overview>  starting camera
 ##   --drive=<seconds>       skip the countdown and hold the throttle this
 ##                           long before a screenshot
 ##   --steer=<left|right>    and steer while doing so (from halfway)
@@ -53,8 +55,9 @@ var player: PhysicsVehicle
 var car_nodes: Array[Node3D] = []
 var _track_section := ""
 var _physics_steps := 0
-var _chase_pos := Vector3.ZERO
-var _chase_ready := false
+var race_cam := RaceCamera.new()
+var _cam_prev := Transform3D.IDENTITY
+var _cam_cur := Transform3D.IDENTITY
 var hud: Label
 var countdown_label: Label
 var difficulty_list: OptionButton
@@ -107,6 +110,10 @@ func _ready() -> void:
 			want_skin = arg.trim_prefix("--skin=")
 		elif arg.begins_with("--camera="):
 			_camera_mode = arg.trim_prefix("--camera=")
+			var vi := ["bumper", "low", "chase", "close"].find(_camera_mode)
+			if vi >= 0:
+				race_cam.set_view(vi)
+				_camera_mode = "chase"
 		elif arg.begins_with("--screenshot="):
 			_screenshot_path = arg.trim_prefix("--screenshot=")
 		elif arg.begins_with("--drive="):
@@ -218,6 +225,8 @@ func _load_track() -> void:
 		status_label.text = "Failed to load %s" % t.de2
 		return
 	add_child(current_track)
+	# Static collision used only for the chase camera's line of sight.
+	current_track.create_trimesh_collision()
 
 	var aabb := current_track.get_aabb()
 	camera.far = maxf(aabb.size.length() * 2.0, 1000.0)
@@ -230,9 +239,9 @@ func _load_track() -> void:
 	_build_grid()
 
 	if _camera_mode == "chase":
-		_chase_ready = false
+		race_cam.reset()
 	elif _camera_mode != "overview" and not grid.is_empty():
-		_camera_to_pole(_camera_mode == "high")
+		_camera_to_pole(_camera_mode == "grid_high")
 	else:
 		var center := aabb.get_center()
 		camera.position = center + Vector3(0, aabb.size.y * 0.5 + aabb.size.length() * 0.15, aabb.size.z * 0.35)
@@ -301,7 +310,7 @@ func _build_grid() -> void:
 		_apply_car_pose(world.vehicles.size() - 1)
 		car.reset_physics_interpolation()
 	_physics_steps = 0
-	_chase_ready = false
+	race_cam.reset()
 	if _drive_seconds > 0.0:
 		world.start_race()
 
@@ -338,6 +347,7 @@ func _physics_process(_delta: float) -> void:
 	_physics_steps += 1
 	for i in world.vehicles.size():
 		_apply_car_pose(i)
+	_update_race_camera()
 
 
 # --- controller (XInput / any gamepad Godot maps to the Xbox layout) ---
@@ -377,10 +387,7 @@ func _on_pad_button(button: JoyButton) -> void:
 		JOY_BUTTON_BACK:
 			_reset_player()
 		JOY_BUTTON_Y:
-			_camera_mode = "free" if _camera_mode == "chase" else "chase"
-			_chase_ready = false
-			if _camera_mode == "free":
-				_sync_angles()
+			_next_view()
 
 
 func _gear_name() -> String:
@@ -456,11 +463,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				if not grid.is_empty():
 					_camera_mode = "free"
 					_camera_to_pole()
+			KEY_V:
+				_next_view()
 			KEY_F:
 				_camera_mode = "free" if _camera_mode == "chase" else "chase"
-				_chase_ready = false
+				race_cam.reset()
 				if _camera_mode == "free":
 					_sync_angles()
+					car_nodes[_player_index].visible = true
 			KEY_A:
 				if player and _camera_mode == "chase":
 					player.gear_up()
@@ -474,7 +484,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	if player:
-		hud.text = "%3d   gear %s   %4.0f rpm" % [roundi(player.speedometer()), _gear_name(), player.engine.rpm]
+		hud.text = "%3d   gear %s   %4.0f rpm      %s" % [roundi(player.speedometer()), _gear_name(), player.engine.rpm,
+			RaceCamera.VIEW_NAMES[race_cam.view] if _camera_mode == "chase" else "Free camera"]
 		countdown_label.text = _countdown_text()
 	if _camera_mode == "chase" and not car_nodes.is_empty():
 		_update_chase_camera(delta)
@@ -491,23 +502,40 @@ func _process(delta: float) -> void:
 		camera.translate(dir.normalized() * speed * mult * delta)
 
 
-## Follows your car from behind and above, staying level with the world so
-## the camera doesn't roll with the body.
-func _update_chase_camera(delta: float) -> void:
-	var t := car_nodes[_player_index].get_global_transform_interpolated()
-	var fwd := -t.basis.z
-	fwd.y = 0.0
-	if fwd.length_squared() < 0.0001:
-		fwd = Vector3.FORWARD
-	fwd = fwd.normalized()
-	var target := t.origin - fwd * 26.0 + Vector3.UP * 9.0
-	if not _chase_ready:
-		_chase_pos = target
-		_chase_ready = true
-	else:
-		_chase_pos = _chase_pos.lerp(target, 1.0 - exp(-8.0 * delta))
-	camera.position = _chase_pos
-	camera.look_at(t.origin + fwd * 6.0 + Vector3.UP * 3.0)
+func _next_view() -> void:
+	if _camera_mode == "chase":
+		race_cam.next_view()
+	_camera_mode = "chase"
+
+
+## Runs at the physics rate, like the original's camera.
+func _update_race_camera() -> void:
+	if race_cam.raycast.is_null():
+		race_cam.raycast = _ray_lh
+	var was_snapped := race_cam._switched
+	race_cam.update(player)
+	_cam_prev = _cam_cur
+	_cam_cur = Transform3D(Coords.basis_from_axes(race_cam.rot_x, race_cam.rot_y, race_cam.rot_z),
+		Coords.position(race_cam.pos))
+	if was_snapped:
+		_cam_prev = _cam_cur
+	# In the bumper view you sit inside the car, so it is hidden.
+	car_nodes[_player_index].visible = race_cam.view != RaceCamera.View.BUMPER or _camera_mode != "chase"
+
+
+## Ray against the track in the game's space; returns the hit or null.
+func _ray_lh(a: Vector3, b: Vector3) -> Variant:
+	var q := PhysicsRayQueryParameters3D.create(Coords.position(a), Coords.position(b))
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return null
+	return Coords.position(hit.position)
+
+
+func _update_chase_camera(_delta: float) -> void:
+	var f := Engine.get_physics_interpolation_fraction()
+	camera.transform = _cam_prev.interpolate_with(_cam_cur, f)
+	car_nodes[_player_index].visible = race_cam.view != RaceCamera.View.BUMPER
 
 
 func _take_screenshot_and_quit() -> void:

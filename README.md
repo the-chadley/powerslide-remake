@@ -20,9 +20,9 @@ godot --headless --path . --script res://tests/physics_test.gd # drive on every 
 godot --headless --path . --script res://tests/ai_test.gd      # AI race on every race track
 ```
 
-Driving: arrow keys steer, accelerate and brake, Space is the handbrake, A/Z change gear (automatic box: Z twice for reverse), R restarts the race. F toggles a free camera (right mouse to look, WASD to move).
+Driving: arrow keys steer, accelerate and brake, Space is the handbrake, A/Z change gear (automatic box: Z twice for reverse), R restarts the race. V cycles the original's four views (bumper, chase low, chase, chase close). F toggles a free camera (right mouse to look, WASD to move).
 
-Controller (any XInput/Xbox-layout pad): right trigger accelerates, left trigger brakes, left stick or d-pad steers (analog on the stick), A is the handbrake, RB/LB change gear, Y switches camera, Back restarts.
+Controller (any XInput/Xbox-layout pad): right trigger accelerates, left trigger brakes, left stick or d-pad steers (analog on the stick), A is the handbrake, RB/LB change gear, Y changes view, Back restarts.
 
 ```
 ```
