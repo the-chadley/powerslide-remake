@@ -3,6 +3,9 @@ extends SceneTree
 ## Checks that every AI car makes progress round its racing line.
 ## Run: godot --headless --path . --script res://tests/ai_test.gd -- [--track=x] [--difficulty=medium] [--seconds=60]
 
+var _recovery := true
+
+
 func _init() -> void:
 	var game := GameData.new()
 	if game.open(GameInstall.find_install_dir()) != OK:
@@ -18,6 +21,7 @@ func _init() -> void:
 		elif a.begins_with("--difficulty="): difficulty = a.substr(13)
 		elif a.begins_with("--seconds="): seconds = float(a.substr(10))
 		elif a == "--solo": solo = true
+		elif a == "--no-recovery": _recovery = false
 	seed(1234)
 	var failures := 0
 	var seen := {}
@@ -41,6 +45,10 @@ func _race(game: GameData, t: Dictionary, difficulty: String, steps: int, solo :
 	var grid := StartGrid.load_raw(game.data, t.folder)
 	var world := PhysicsWorld.new()
 	world.track = col
+	world.recovery_enabled = _recovery
+	var line_data := AIDriverData.load(game.data, t.folder, difficulty, 0)
+	world.line_pos = line_data.line_pos
+	world.line_tangent = line_data.line_tangent
 	var solo_worlds: Array[PhysicsWorld] = []
 	var cars := game.list_cars()
 	var lineup := RaceLineup.build(game, difficulty, "")
@@ -65,6 +73,9 @@ func _race(game: GameData, t: Dictionary, difficulty: String, steps: int, solo :
 		if solo:
 			var w := PhysicsWorld.new()
 			w.track = col
+			w.recovery_enabled = _recovery
+			w.line_pos = world.line_pos
+			w.line_tangent = world.line_tangent
 			w.add(v)
 			solo_worlds.append(w)
 		world.add(v)
@@ -87,9 +98,13 @@ func _race(game: GameData, t: Dictionary, difficulty: String, steps: int, solo :
 		line_steps.append(0)
 		prev_idx.append(-1)
 	var t0 := Time.get_ticks_msec()
+	var reasons := {}
 	for s in steps:
 		for w in worlds:
 			w.step()
+		for v in world.vehicles:
+			if v.recovery and v.recovery.reset_reason != "":
+				reasons[v.recovery.reset_reason] = reasons.get(v.recovery.reset_reason, 0) + 1
 		for i in drivers.size():
 			var d := drivers[i]
 			var n := d.data.line_pos.size()
@@ -127,11 +142,13 @@ func _race(game: GameData, t: Dictionary, difficulty: String, steps: int, solo :
 	var ok := median >= expected * 0.8 and keeping_up >= drivers.size() - 4
 	for i in drivers.size():
 		var v := drivers[i].vehicle
-		if float(line_steps[i]) / drivers[i].data.line_pos.size() < min_needed or v.rot.y.y < 0.5:
-			print("   car %d (%s, slot %d): pos=%s line_idx=%d/%d off_line=%.0f speed=%.0f gear=%d up=%.2f reversing=%s" % [
+		if float(line_steps[i]) / drivers[i].data.line_pos.size() < min_needed or v.rot.y.y < 0.5 or v.recovery.resets > 0:
+			print("   car %d (%s, slot %d): pos=%s line_idx=%d/%d off_line=%.0f speed=%.0f gear=%d up=%.2f reversing=%s resets=%d" % [
 				i, lineup[i].car, lineup[i].slot, v.pos.snappedf(1), drivers[i]._prev_index, drivers[i].data.line_pos.size(),
-				v.pos.distance_to(drivers[i].data.line_pos[drivers[i]._prev_index]), v.speedometer(), v.engine.gear, v.rot.y.y, drivers[i]._reverse])
+				v.pos.distance_to(drivers[i].data.line_pos[drivers[i]._prev_index]), v.speedometer(), v.engine.gear, v.rot.y.y, drivers[i]._reverse, v.recovery.resets])
 	print("%s %-12s %s %ds: median laps=%.2f (records pace %.2f) keeping up=%d/11 avg=%.2f worst=%.2f upright=%d/12 %.2f ms/step  %s" % [
 		"ok  " if ok else "FAIL", t.folder, difficulty, steps / 60, median, expected, keeping_up, total / drivers.size(), worst, upright,
 		float(ms) / steps, laps])
+	if not reasons.is_empty():
+		print("     back on track: %s" % [reasons])
 	return 0 if ok else 1

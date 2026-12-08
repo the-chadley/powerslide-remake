@@ -70,6 +70,10 @@ var _go_at := 6.2
 var _go_shown_for := 1.5
 
 ## Tracks the original runs without opponents.
+## Shown briefly when the player's car is put back on track.
+var _recovery_note := ""
+var _recovery_note_until := 0
+
 const SOLO_TRACKS := ["stunt track", "luge track", "foxnhound1 track", "foxnhound2 track"]
 
 @onready var camera: Camera3D = $Camera3D
@@ -286,6 +290,12 @@ func _build_grid() -> void:
 		world.clear()
 	world = PhysicsWorld.new()
 	world.track = collision
+	if not solo:
+		# Racing line for putting crashed cars back on track facing the right way.
+		var line := AIDriverData.load(game.data, folder, _difficulty, 0)
+		if line:
+			world.line_pos = line.line_pos
+			world.line_tangent = line.line_tangent
 	player = null
 	car_nodes.clear()
 	var raw := StartGrid.load_raw(game.data, folder)
@@ -347,12 +357,18 @@ func _physics_process(_delta: float) -> void:
 	_physics_steps += 1
 	for i in world.vehicles.size():
 		_apply_car_pose(i)
+		if world.vehicles[i].recovery.reset_reason != "":
+			car_nodes[i].reset_physics_interpolation()
+			if world.vehicles[i] == player:
+				race_cam.reset()
+				_recovery_note = "Back on track (%s)" % player.recovery.reset_reason
+				_recovery_note_until = Time.get_ticks_msec() + 2000
 	_update_race_camera()
 
 
 # --- controller (XInput / any gamepad Godot maps to the Xbox layout) ---
 # Right trigger accelerate, left trigger brake, left stick or d-pad steer,
-# A handbrake, RB/LB gear up/down, Y camera, Back restart.
+# A handbrake, X back on track, RB/LB gear up/down, Y camera, Back restart.
 const PAD_DEADZONE := 0.15
 const TRIGGER_DEADZONE := 0.05
 
@@ -388,6 +404,8 @@ func _on_pad_button(button: JoyButton) -> void:
 			_reset_player()
 		JOY_BUTTON_Y:
 			_next_view()
+		JOY_BUTTON_X:
+			player.recovery.request()
 
 
 func _gear_name() -> String:
@@ -480,6 +498,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R:
 				if player:
 					_reset_player()
+			KEY_T:
+				if player:
+					player.recovery.request()
 
 
 func _process(delta: float) -> void:
@@ -487,6 +508,8 @@ func _process(delta: float) -> void:
 		hud.text = "%3d   gear %s   %4.0f rpm      %s" % [roundi(player.speedometer()), _gear_name(), player.engine.rpm,
 			RaceCamera.VIEW_NAMES[race_cam.view] if _camera_mode == "chase" else "Free camera"]
 		countdown_label.text = _countdown_text()
+		if Time.get_ticks_msec() < _recovery_note_until:
+			countdown_label.text = _recovery_note
 	if _camera_mode == "chase" and not car_nodes.is_empty():
 		_update_chase_camera(delta)
 		return

@@ -20,14 +20,16 @@ godot --headless --path . --script res://tests/physics_test.gd # drive on every 
 godot --headless --path . --script res://tests/ai_test.gd      # AI race on every race track
 ```
 
-Driving: arrow keys steer, accelerate and brake, Space is the handbrake, A/Z change gear (automatic box: Z twice for reverse), R restarts the race. V cycles the original's four views (bumper, chase low, chase, chase close). F toggles a free camera (right mouse to look, WASD to move).
+Driving: arrow keys steer, accelerate and brake, Space is the handbrake, A/Z change gear (automatic box: Z twice for reverse), R restarts the race, T puts you back on track. V cycles the original's four views (bumper, chase low, chase, chase close). F toggles a free camera (right mouse to look, WASD to move).
 
-Controller (any XInput/Xbox-layout pad): right trigger accelerates, left trigger brakes, left stick or d-pad steers (analog on the stick), A is the handbrake, RB/LB change gear, Y changes view, Back restarts.
+Controller (any XInput/Xbox-layout pad): right trigger accelerates, left trigger brakes, left stick or d-pad steers (analog on the stick), A is the handbrake, X puts you back on track, RB/LB change gear, Y changes view, Back restarts.
 
 ```
 ```
 
 The game install is found automatically in the usual Steam folders. Otherwise pass `-- --powerslide-dir=<folder>` or set `POWERSLIDE_DIR`.
+
+Crash recovery (a modern extra, not in the original): a car that stays upside down for 5 s, barely moves for 6 s while trying to, falls off the world, or (AI only) drives against the racing line for 8 s is put back, stopped, at a spot where it was last driving cleanly, about 1.5 s before the trouble. The original's own self-righting push still gets its chance first. See `scripts/physics/car_recovery.gd`.
 
 ## Layout
 

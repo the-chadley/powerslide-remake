@@ -33,6 +33,7 @@ func _run(game: GameData, t: Dictionary, steps: int) -> int:
 	var grid := StartGrid.load_raw(game.data, t.folder)
 	var world := PhysicsWorld.new()
 	world.track = col
+	world.recovery_enabled = false   # the original's physics only
 	var cars := game.list_cars()
 	for i in grid.size():
 		var car: Dictionary = cars[i % cars.size()]

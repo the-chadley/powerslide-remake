@@ -40,6 +40,21 @@ func race_started() -> void:
 	_stuck_steps = 0
 
 
+## After the car was put back on the track: find the racing line afresh and
+## forget any reversing in progress. line_index: where on the racing line the
+## car was at that spot, so it doesn't latch onto a section on another level;
+## -1 searches the whole line.
+func reset_state(line_index: int) -> void:
+	_index_ready = line_index >= 0
+	_prev_index = maxi(line_index, 0)
+	_prev_rot = Vector3.ZERO
+	_has_prev_pos = false
+	_distance = 0.0
+	_stuck_steps = 0
+	_reverse = false
+	_reverse_steps = 0
+
+
 ## Called by the vehicle each physics step, before steering is applied.
 ## others: every car in the race (for overtaking); race_on: the lights are green.
 func step(others: Array[PhysicsVehicle], race_on: bool, after_start: int) -> void:

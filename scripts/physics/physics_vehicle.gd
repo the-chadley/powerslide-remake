@@ -69,6 +69,10 @@ var world_cars: Array[PhysicsVehicle] = []
 var world_race_on := false
 var world_after_start := 0
 var _turn_over_value := 0
+## True for a step in which the car fell off the world and went back to its grid spot.
+var fell_off := false
+## Set by PhysicsWorld; puts crashed-out cars back on the track (modern extra).
+var recovery: CarRecovery
 
 # Wheels.
 var w_global := PackedVector3Array()
@@ -135,8 +139,13 @@ func _init(s: VehicleSetup, t: TrackCollision, start_position: Vector3, start_ax
 
 
 func reposition_to_start() -> void:
-	pos = start_pos
-	rot = start_rot
+	reposition_to(start_pos, start_rot, start_suspension)
+
+
+## Puts the car, stopped, at a pose in the game's space.
+func reposition_to(p: Vector3, r: Basis, suspension: Array[Vector3]) -> void:
+	pos = p
+	rot = r
 	impulse_linear = Vector3.ZERO
 	impulse_linear_inc = Vector3.ZERO
 	impulse_rot = Vector3.ZERO
@@ -149,7 +158,7 @@ func reposition_to_start() -> void:
 	_cog_shift_index = 0
 	for q in W:
 		w_susp_global[q] = pos
-		var sd := start_suspension[q] if q < start_suspension.size() else Vector3.ZERO
+		var sd := suspension[q] if q < suspension.size() else Vector3.ZERO
 		w_susp_height[q] = sd.x
 		w_susp_height_prev[q] = sd.x
 		w_spring[q] = 1.0
@@ -246,7 +255,7 @@ func time_step() -> void:
 	pos += impulse_linear * setup.velocity_scale * ai_velocity_scale * setup.inv_mass
 	impulse_linear *= (slip_stream_factor - 1.0) * setup.air_density_translation * lin_mod + 1.0
 
-	var fell_off := _fall_off_restore()
+	fell_off = _fall_off_restore()
 
 	var rot_mod := impulse_rot.length()
 	if rot_mod > 0.00001:
@@ -404,6 +413,21 @@ func _turn_over_restore(turned_over: bool) -> void:
 			_turn_over_value = 0
 	if _turn_over_value > 0:
 		_turn_over_value -= 1
+
+
+## After CarRecovery moved the car: no self-righting push left over, a
+## forward gear, and the AI looks for its racing line afresh.
+## line_index: where the AI was on its racing line at that spot (-1 to search).
+func after_recovery(line_index: int) -> void:
+	_turn_over_value = 0
+	collision_steering_additional = 0.0
+	cog_global = pos + rot * setup.cog
+	_core_base_global = pos + rot * setup.core_base
+	_core_base_global_prev = _core_base_global
+	if race_started and engine.gear < 1:
+		engine.gear = 1
+	if ai:
+		ai.reset_state(line_index)
 
 
 func _adjust_rot(a: Vector3, b: Vector3, val: float) -> void:

@@ -13,8 +13,19 @@ var collision_ddv: PSSpline
 var collision_vdv: PSSpline
 
 
+## The track's racing line, for CarRecovery to judge direction. Set before
+## adding cars; leave empty on tracks without one.
+var line_pos := PackedVector3Array()
+var line_tangent := PackedVector3Array()
+## Turn off to see the original's behaviour (no putting cars back on track).
+var recovery_enabled := true
+
+
 func add(v: PhysicsVehicle) -> void:
 	vehicles.append(v)
+	v.recovery = CarRecovery.new(v)
+	v.recovery.line_pos = line_pos
+	v.recovery.line_tangent = line_tangent
 	if collision_dd == null:
 		collision_dd = v.setup.collision_dd
 		collision_vv = v.setup.collision_vv
@@ -32,6 +43,7 @@ var after_start := 0
 func clear() -> void:
 	for v in vehicles:
 		v.ai = null
+		v.recovery = null
 		v.world_cars = []
 	vehicles.clear()
 
@@ -56,6 +68,9 @@ func step() -> void:
 				_car_collisions(v)
 		for v in vehicles:
 			_slip_stream(v)
+		if recovery_enabled:
+			for v in vehicles:
+				v.recovery.step(vehicles, race_on)
 		after_start += 1
 	else:
 		for v in vehicles:
