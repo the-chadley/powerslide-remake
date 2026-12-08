@@ -5,6 +5,9 @@ extends Node3D
 ##
 ## Driving: arrows steer, throttle and brake, Space handbrake, A/Z gear
 ## up/down (automatic box: Z twice for reverse), R back to the start.
+## Controller (XInput/Xbox layout): right trigger accelerate, left trigger
+## brake, left stick or d-pad steer, A handbrake, RB/LB gear up/down,
+## Y camera, Back restart.
 ## F switches between the chase camera and a free camera (right mouse to
 ## look, WASD to move, Q/E down/up, Shift faster, wheel changes speed).
 ## L toggles lighting mode, C puts the free camera behind your car.
@@ -94,7 +97,8 @@ func _ready() -> void:
 		elif arg.begins_with("--steer="):
 			_auto_steer = arg.trim_prefix("--steer=")
 
-	# Arrows and Space drive the car, so the menus must never hold focus.
+	# Arrows, Space and the controller drive the car, so the menus must never
+	# hold focus (Godot also lets a gamepad move UI focus).
 	for c: Control in [track_list, car_list, skin_list, light_button]:
 		c.focus_mode = Control.FOCUS_NONE
 
@@ -254,15 +258,61 @@ func _physics_process(_delta: float) -> void:
 		player.steer_left = steering and _auto_steer == "left"
 		player.steer_right = steering and _auto_steer == "right"
 	else:
-		player.throttle = 1.0 if Input.is_key_pressed(KEY_UP) else 0.0
-		player.brakes = 1.0 if Input.is_key_pressed(KEY_DOWN) else 0.0
-		player.hand_brakes = 1.0 if Input.is_key_pressed(KEY_SPACE) else 0.0
-		player.steer_left = Input.is_key_pressed(KEY_LEFT)
-		player.steer_right = Input.is_key_pressed(KEY_RIGHT)
+		# Keyboard and controller together; whichever is pushed further wins.
+		var pad := _pad_state()
+		player.throttle = maxf(1.0 if Input.is_key_pressed(KEY_UP) else 0.0, pad.throttle)
+		player.brakes = maxf(1.0 if Input.is_key_pressed(KEY_DOWN) else 0.0, pad.brake)
+		player.hand_brakes = 1.0 if Input.is_key_pressed(KEY_SPACE) or pad.handbrake else 0.0
+		player.steer_left = Input.is_key_pressed(KEY_LEFT) or pad.dpad_left
+		player.steer_right = Input.is_key_pressed(KEY_RIGHT) or pad.dpad_right
+		player.steer_axis = 0.0 if player.steer_left or player.steer_right else pad.steer
 	world.step()
 	_physics_steps += 1
 	for i in world.vehicles.size():
 		_apply_car_pose(i)
+
+
+# --- controller (XInput / any gamepad Godot maps to the Xbox layout) ---
+# Right trigger accelerate, left trigger brake, left stick or d-pad steer,
+# A handbrake, RB/LB gear up/down, Y camera, Back restart.
+const PAD_DEADZONE := 0.15
+const TRIGGER_DEADZONE := 0.05
+
+
+func _pad_state() -> Dictionary:
+	var st := {"throttle": 0.0, "brake": 0.0, "steer": 0.0, "handbrake": false,
+		"dpad_left": false, "dpad_right": false}
+	for d in Input.get_connected_joypads():
+		var rt := Input.get_joy_axis(d, JOY_AXIS_TRIGGER_RIGHT)
+		var lt := Input.get_joy_axis(d, JOY_AXIS_TRIGGER_LEFT)
+		st.throttle = maxf(st.throttle, rt if rt > TRIGGER_DEADZONE else 0.0)
+		st.brake = maxf(st.brake, lt if lt > TRIGGER_DEADZONE else 0.0)
+		var x := Input.get_joy_axis(d, JOY_AXIS_LEFT_X)
+		if absf(x) > PAD_DEADZONE and absf(x) > absf(st.steer):
+			# Rescale past the deadzone so steering starts gently. Stick right
+			# is +x; the physics wants left positive.
+			st.steer = -signf(x) * (absf(x) - PAD_DEADZONE) / (1.0 - PAD_DEADZONE)
+		st.handbrake = st.handbrake or Input.is_joy_button_pressed(d, JOY_BUTTON_A)
+		st.dpad_left = st.dpad_left or Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_LEFT)
+		st.dpad_right = st.dpad_right or Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_RIGHT)
+	return st
+
+
+func _on_pad_button(button: JoyButton) -> void:
+	if player == null:
+		return
+	match button:
+		JOY_BUTTON_RIGHT_SHOULDER:
+			player.gear_up()
+		JOY_BUTTON_LEFT_SHOULDER:
+			player.gear_down()
+		JOY_BUTTON_BACK:
+			_reset_player()
+		JOY_BUTTON_Y:
+			_camera_mode = "free" if _camera_mode == "chase" else "chase"
+			_chase_ready = false
+			if _camera_mode == "free":
+				_sync_angles()
 
 
 func _gear_name() -> String:
@@ -301,6 +351,11 @@ func _on_lighting_toggled(on: bool) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton:
+		var jb := event as InputEventJoypadButton
+		if jb.pressed:
+			_on_pad_button(jb.button_index)
+		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_RIGHT:

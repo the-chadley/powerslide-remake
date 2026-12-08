@@ -48,6 +48,9 @@ var brakes := 0.0
 var hand_brakes := 0.0
 var steer_left := false
 var steer_right := false
+## Analog steering from a stick, -1 full right to 1 full left; used instead
+## of the left/right buttons when non-zero.
+var steer_axis := 0.0
 var steering_original := 0.0
 var _steering_increment := 0.0
 var steering_additional := 0.0
@@ -301,6 +304,8 @@ func _adjust_steering() -> float:
 		dir = 1.0
 	if steer_right:
 		dir = -1.0
+	if steer_axis != 0.0:
+		dir = clampf(steer_axis, -1.0, 1.0)
 	if steering_original == dir:
 		_steering_increment = 0.0
 	else:

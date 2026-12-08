@@ -21,6 +21,8 @@ godot --headless --path . --script res://tests/physics_test.gd # drive on every 
 
 Driving: arrow keys steer, accelerate and brake, Space is the handbrake, A/Z change gear (automatic box: Z twice for reverse), R restarts. F toggles a free camera (right mouse to look, WASD to move).
 
+Controller (any XInput/Xbox-layout pad): right trigger accelerates, left trigger brakes, left stick or d-pad steers (analog on the stick), A is the handbrake, RB/LB change gear, Y switches camera, Back restarts.
+
 ```
 ```
 
