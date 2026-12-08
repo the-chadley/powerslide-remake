@@ -18,9 +18,10 @@ godot --path . -- --track=alpine --car=mustang --skin=pablo   # pick track, car 
 godot --headless --path . --script res://tests/smoke_test.gd   # parse every track
 godot --headless --path . --script res://tests/physics_test.gd # drive on every track
 godot --headless --path . --script res://tests/ai_test.gd      # AI race on every race track
+godot --headless --path . --script res://tests/race_test.gd    # full races: laps, positions, results
 ```
 
-Driving: arrow keys steer, accelerate and brake, Space is the handbrake, A/Z change gear (automatic box: Z twice for reverse), R restarts the race, T puts you back on track. V cycles the original's four views (bumper, chase low, chase, chase close). F toggles a free camera (right mouse to look, WASD to move). M turns the music on or off.
+Driving: arrow keys steer, accelerate and brake, Space is the handbrake, A/Z change gear (automatic box: Z twice for reverse), R restarts the race, T puts you back on track. V cycles the original's four views (bumper, chase low, chase, chase close). F toggles a free camera (right mouse to look, WASD to move). M turns the music on or off. F1 shows or hides the dashboard. After the finish, Enter (controller A) brings up the results straight away.
 
 Controller (any XInput/Xbox-layout pad): right trigger accelerates, left trigger brakes, left stick or d-pad steers (analog on the stick), A is the handbrake, X puts you back on track, RB/LB change gear, Y changes view, Back restarts.
 
@@ -36,6 +37,8 @@ Crash recovery (a modern extra, not in the original): a car that stays upside do
 - `scripts/formats/` readers for the original file formats: `.pf` archives, `.de2` meshes, `.tex` textures, `.str` settings
 - `scripts/track/` builds a Godot mesh for a track, reads the start grid, plus the viewer
 - `scripts/car/` builds a car (body, four wheels, driver paint job)
+- `scripts/race/` laps, positions and the finish: the track's lap line (`laptrack.lpf`), each car's lap counter and times, the running order and the results
+- `scripts/hud/` the original dashboard drawn from the game's own artwork, and the results board
 - `scripts/audio/` race sound: engines, tyres, crashes, start beeps and the track's music, all read from the install (`scripts/formats/its_sound.gd` reads the game's .its samples)
 - `scripts/ai/` the original opponents: per-driver neural networks following each track's racing lines, and the original grid lineups per difficulty
 - `scripts/physics/` the original game's physics: track collision and surface types, car tuning, wheels and suspension, engine and gearbox, car-to-car bumps and slipstream
@@ -49,6 +52,8 @@ Crash recovery (a modern extra, not in the original): a car that stays upside do
 - Viewer: pick a track and see the full 12-car starting grid from the original start positions. The pole car and its paint job are picked in the UI; the rest of the grid uses the game's drivers.
 - Physics: the original car physics at its fixed 60 steps a second, with each car's own tuning, splines and per-surface grip. All 12 cars take about 2 ms per step.
 - AI opponents: 11 opponents driven by the original game's AI data (easy, medium, hard or insane), with its grid lineups and Ready / Set / Go start. You start at the back, as in the original. Their lap pace matches the original's default lap-record table. Stunt, Luge and both Fox and Hound tracks are solo tracks, as in the original.
+- Races: the track's own number of laps, lap counting with the original's checkpoints, live positions, lap times (best and total), the finish sign and the track's finish camera, then a results board. Cars still racing when you finish get estimated times, as in the original's finish board. After the finish the AI drives your car on (a choice of this remake).
+- Dashboard: each driver's own dash strip and rev counter from the game files, with the needle, shift lamps and speed digits, plus position, lap, lap time and gear in the dash font and the relative-position slider with every car's icon. F1 toggles it, as in the original.
 - Audio: every car's engine (three pitched loops for yours, one for each opponent, placed in 3D), tyre noise per surface, crash sounds, the Ready / Set / Go beeps, and each track's own music from the install's `music` folder.
 
 ## Credits

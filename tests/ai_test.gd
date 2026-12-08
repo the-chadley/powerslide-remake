@@ -151,4 +151,7 @@ func _race(game: GameData, t: Dictionary, difficulty: String, steps: int, solo :
 		float(ms) / steps, laps])
 	if not reasons.is_empty():
 		print("     back on track: %s" % [reasons])
+	for w in worlds:
+		w.clear()
+	world.clear()
 	return 0 if ok else 1

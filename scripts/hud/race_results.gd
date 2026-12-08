@@ -1,0 +1,78 @@
+class_name RaceResults
+extends PanelContainer
+## The results board shown after you finish: every driver in finishing
+## order with race time and best lap. Times for drivers still out on track
+## are estimated the way the original's finish board does it (see
+## RaceProgress.results); they are shown in grey.
+
+
+func _init() -> void:
+	name = "RaceResults"
+	set_anchors_preset(Control.PRESET_CENTER)
+	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	grow_vertical = Control.GROW_DIRECTION_BOTH
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.05, 0.03, 0.03, 0.85)
+	style.border_color = Color(0.45, 0.1, 0.1)
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(6)
+	style.set_content_margin_all(18)
+	add_theme_stylebox_override("panel", style)
+	visible = false
+
+
+## entries: from RaceProgress.results. names/cars: per car index.
+func show_results(track_name: String, entries: Array[Dictionary], names: Array[String], cars: Array[String],
+		player_index: int, laps: int) -> void:
+	for c in get_children():
+		c.queue_free()
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	add_child(box)
+	var title := Label.new()
+	title.text = "%s  -  %d lap%s" % [track_name, laps, "" if laps == 1 else "s"]
+	title.add_theme_font_size_override("font_size", 30)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 28)
+	grid.add_theme_constant_override("v_separation", 4)
+	box.add_child(grid)
+	for h in ["", "Driver", "Car", "Race time", "Best lap"]:
+		grid.add_child(_cell(h, Color(0.85, 0.7, 0.4), 18))
+	for e in entries:
+		var i: int = e.index
+		var me := i == player_index
+		var col := Color(1.0, 0.85, 0.2) if me else (Color(0.6, 0.6, 0.6) if e.estimated else Color.WHITE)
+		grid.add_child(_cell(_ordinal(e.position), col, 20))
+		grid.add_child(_cell(names[i] + (" (you)" if me else ""), col, 20))
+		grid.add_child(_cell(cars[i], col, 20))
+		grid.add_child(_cell(RaceProgress.time_text(e.time), col, 20))
+		grid.add_child(_cell(RaceProgress.time_text(e.best) if e.best > 0.0 else "-", col, 20))
+	var hint := Label.new()
+	hint.text = "R (controller Back) to race again"
+	hint.add_theme_font_size_override("font_size", 16)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.modulate = Color(0.8, 0.8, 0.8)
+	box.add_child(hint)
+	visible = true
+
+
+func _cell(text: String, col: Color, font_size: int) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", col)
+	return l
+
+
+static func _ordinal(n: int) -> String:
+	var suffix := "th"
+	if n % 100 < 11 or n % 100 > 13:
+		match n % 10:
+			1: suffix = "st"
+			2: suffix = "nd"
+			3: suffix = "rd"
+	return "%d%s" % [n, suffix]

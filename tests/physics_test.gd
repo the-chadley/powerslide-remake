@@ -92,4 +92,5 @@ func _run(game: GameData, t: Dictionary, steps: int) -> int:
 	print("%s %-14s cars=%d setup=%dms %d steps=%dms (%.2f ms/step) moved=%.1f top=%.1f grid_drift=%.2f upright=%s left_turn=%.2f" % [
 		"ok  " if ok else "FAIL", t.folder, world.vehicles.size(), setup_ms, steps, run_ms,
 		float(run_ms) / steps, moved, max_speed, grid_drift, upright, heading_change])
+	world.clear()
 	return 0 if ok else 1

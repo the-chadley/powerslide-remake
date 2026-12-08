@@ -13,7 +13,12 @@ extends Node3D
 ## look, WASD to move, Q/E down/up, Shift faster, wheel changes speed).
 ## V (controller Y) cycles the original's four views: bumper, chase low,
 ## chase and chase close. L toggles lighting mode, C puts the free camera
-## behind your car.
+## behind your car. F1 shows or hides the dashboard.
+##
+## The race runs the track's number of laps (powerslide.str "num laps").
+## Once you are over the line the camera moves to the track's finish camera,
+## the AI drives your car on, and after 10 s (or Enter / controller A) the
+## results board comes up.
 ##
 ## Command line (after "--"):
 ##   --track=<folder>        open this track, e.g. --track=desert
@@ -25,6 +30,8 @@ extends Node3D
 ##                           long before a screenshot
 ##   --steer=<left|right>    and steer while doing so (from halfway)
 ##   --wait=<seconds>        wait this long before a screenshot
+##   --laps=<n>              race this many laps instead of the track's own
+##   --autopilot             the AI drives your car (for demos and tests)
 ##   --screenshot=<png path> save a screenshot after loading, then quit
 ##   --powerslide-dir=<path> game install folder
 
@@ -47,6 +54,8 @@ var _camera_mode := "chase"
 var _drive_seconds := 0.0
 var _auto_steer := ""
 var _wait_seconds := 0.0
+var _laps_override := 0
+var _autopilot := false
 
 # Physics.
 var collision: TrackCollision
@@ -54,6 +63,16 @@ var world: PhysicsWorld
 var player: PhysicsVehicle
 var car_nodes: Array[Node3D] = []
 var audio: RaceAudio
+var lap_track: LapTrack
+var race: RaceProgress
+var race_hud: RaceHud
+var results: RaceResults
+## Each car's driver and car name, in world.vehicles order.
+var car_drivers: Array[String] = []
+var car_names: Array[String] = []
+var _finish_cam := Vector3.ZERO
+var _finish_handled := false
+var _results_rng := RandomNumberGenerator.new()
 var _track_section := ""
 var _physics_steps := 0
 var race_cam := RaceCamera.new()
@@ -129,6 +148,10 @@ func _ready() -> void:
 			_auto_steer = arg.trim_prefix("--steer=")
 		elif arg.begins_with("--wait="):
 			_wait_seconds = float(arg.trim_prefix("--wait="))
+		elif arg.begins_with("--laps="):
+			_laps_override = int(arg.trim_prefix("--laps="))
+		elif arg == "--autopilot":
+			_autopilot = true
 		elif arg.begins_with("--difficulty="):
 			_difficulty = arg.trim_prefix("--difficulty=").to_lower()
 
@@ -165,6 +188,12 @@ func _ready() -> void:
 	# hold focus (Godot also lets a gamepad move UI focus).
 	for c: Control in [track_list, car_list, skin_list, light_button]:
 		c.focus_mode = Control.FOCUS_NONE
+
+	race_hud = RaceHud.new()
+	$UI.add_child(race_hud)
+	$UI.move_child(race_hud, 0)
+	results = RaceResults.new()
+	$UI.add_child(results)
 
 	hud = Label.new()
 	hud.add_theme_font_size_override("font_size", 28)
@@ -243,6 +272,8 @@ func _load_track() -> void:
 	collision = TrackCollision.new()
 	collision.init(DE2Mesh.parse(game.data.read_file("data/tracks/%s/%s" % [t.folder, t.de2])), game.data, t.folder)
 	grid = StartGrid.load(game.data, t.folder)
+	lap_track = LapTrack.load(game.data, t.folder)
+	_finish_cam = game.settings.get_vector3(t.section, "finish camera pos")
 	_build_grid()
 
 	if _camera_mode == "chase":
@@ -285,9 +316,9 @@ func _build_grid() -> void:
 			var ci := _index_of(cars, "name", e.car)
 			if ci >= 0:
 				var skin: String = e.character if game.list_skins(cars[ci].folder).has(e.character) else "base"
-				lineup.append([cars[ci], skin, e.slot])
+				lineup.append([cars[ci], skin, e.slot, e.character])
 	_player_index = lineup.size()
-	lineup.append([player_entry[0], player_entry[1], -1])
+	lineup.append([player_entry[0], player_entry[1], -1, _driver_of(player_entry[0], player_entry[1])])
 
 	if world:
 		world.clear()
@@ -301,6 +332,8 @@ func _build_grid() -> void:
 			world.line_tangent = line.line_tangent
 	player = null
 	car_nodes.clear()
+	car_drivers.clear()
+	car_names.clear()
 	var car_folders: Array[String] = []
 	var raw := StartGrid.load_raw(game.data, folder)
 	for i in mini(grid.size(), lineup.size()):
@@ -321,6 +354,8 @@ func _build_grid() -> void:
 		world.add(v)
 		car_nodes.append(car)
 		car_folders.append(lineup[i][0].folder)
+		car_drivers.append(lineup[i][3])
+		car_names.append(String(lineup[i][0].name).capitalize())
 		grid_root.add_child(car)
 		_apply_car_pose(world.vehicles.size() - 1)
 		car.reset_physics_interpolation()
@@ -328,8 +363,41 @@ func _build_grid() -> void:
 	race_cam.reset()
 	audio.setup_race(world.vehicles, car_nodes, car_folders, player, collision.terrains)
 	audio.play_music(game.install_dir, int(game.settings.get_string(_track_section, "cd track", "0")))
+	race = null
+	if lap_track and player:
+		race = RaceProgress.new(lap_track, world.vehicles, _player_index,
+			_laps_override if _laps_override > 0 else int(game.settings.get_string(_track_section, "num laps", "3")))
+	_finish_handled = false
+	results.visible = false
+	race_hud.setup(game, car_drivers[_player_index] if _player_index < car_drivers.size() else "frantic", car_drivers, _track_section)
+	race_hud.set_race(player, race)
+	if _autopilot:
+		_give_player_to_ai()
 	if _drive_seconds > 0.0:
 		world.start_race()
+
+
+## The driver whose dash and icon go with a car and paint job: the paint
+## job's own driver, or for the base paint the first driver of that car.
+func _driver_of(car: Dictionary, skin: String) -> String:
+	if game.settings.has_section(skin + " parameters"):
+		return skin
+	for d in drivers:
+		if String(d.car).to_lower() == String(car.name).to_lower():
+			return String(d.name).to_lower()
+	return "frantic"
+
+
+## The cars and their AI and recovery helpers point at each other, so the
+## world has to be cleared for them to be freed when the game closes.
+func _exit_tree() -> void:
+	race = null
+	if race_hud:
+		race_hud.set_race(null, null)
+	if world:
+		world.clear()
+		world = null
+	player = null
 
 
 func _apply_car_pose(i: int) -> void:
@@ -346,7 +414,9 @@ func _physics_process(_delta: float) -> void:
 	var t := _physics_steps / float(PhysicsWorld.STEP_HZ)
 	if not world.race_on and t >= _go_at:
 		world.start_race()
-	if _drive_seconds > 0.0:
+	if player.ai != null:
+		pass   # over the line: the AI drives your car on
+	elif _drive_seconds > 0.0 and not _autopilot:
 		player.throttle = 1.0
 		var steering := _physics_steps > _drive_seconds * 30.0
 		player.steer_left = steering and _auto_steer == "left"
@@ -362,6 +432,12 @@ func _physics_process(_delta: float) -> void:
 		player.steer_axis = 0.0 if player.steer_left or player.steer_right else pad.steer
 	world.step()
 	_physics_steps += 1
+	if race and world.race_on:
+		race.step()
+		if race.player_finished and not _finish_handled:
+			_on_player_finished()
+		if _finish_handled and not results.visible and race.race_time - race.player_finished_at > 10.0:
+			_show_results()
 	audio.countdown(_countdown_stage())
 	audio.update()
 	for i in world.vehicles.size():
@@ -413,8 +489,46 @@ func _on_pad_button(button: JoyButton) -> void:
 			_reset_player()
 		JOY_BUTTON_Y:
 			_next_view()
+		JOY_BUTTON_A:
+			if _finish_handled:
+				_show_results()
 		JOY_BUTTON_X:
 			player.recovery.request()
+
+
+func _on_player_finished() -> void:
+	_finish_handled = true
+	if player.ai == null:
+		_give_player_to_ai()
+
+
+func _give_player_to_ai() -> void:
+	var brain := AIDriverData.load(game.data, tracks[track_list.selected].folder, _difficulty, 0)
+	if brain:
+		player.throttle = 0.0
+		player.brakes = 0.0
+		player.hand_brakes = 0.0
+		player.steer_left = false
+		player.steer_right = false
+		player.steer_axis = 0.0
+		var ai := AIDriver.new(brain, player)
+		ai.is_speedway = _track_section.to_lower().begins_with("speedway")
+		ai.is_mineshaft = _track_section.to_lower().begins_with("mineshaft")
+		ai.reset_state(-1)
+
+
+func _show_results() -> void:
+	if race == null or results.visible:
+		return
+	results.show_results(tracks[track_list.selected].name, race.results(_results_rng), _display_names(),
+		car_names, _player_index, race.laps)
+
+
+func _display_names() -> Array[String]:
+	var out: Array[String] = []
+	for d in car_drivers:
+		out.append(d.capitalize())
+	return out
 
 
 func _gear_name() -> String:
@@ -526,10 +640,16 @@ func _unhandled_input(event: InputEvent) -> void:
 					player.recovery.request()
 			KEY_M:
 				audio.toggle_music()
+			KEY_F1:
+				race_hud.toggle()
+			KEY_ENTER, KEY_KP_ENTER:
+				if _finish_handled:
+					_show_results()
 
 
 func _process(delta: float) -> void:
 	if player:
+		hud.visible = not race_hud.dash_visible
 		hud.text = "%3d   gear %s   %4.0f rpm      %s" % [roundi(player.speedometer()), _gear_name(), player.engine.rpm,
 			RaceCamera.VIEW_NAMES[race_cam.view] if _camera_mode == "chase" else "Free camera"]
 		countdown_label.text = _countdown_text()
@@ -581,6 +701,12 @@ func _ray_lh(a: Vector3, b: Vector3) -> Variant:
 
 
 func _update_chase_camera(_delta: float) -> void:
+	if _finish_handled and _finish_cam != Vector3.ZERO:
+		# Over the line: the track's finish camera watches your car.
+		camera.position = Coords.position(_finish_cam)
+		camera.look_at(car_nodes[_player_index].global_position + Vector3.UP * 2.0)
+		car_nodes[_player_index].visible = true
+		return
 	var f := Engine.get_physics_interpolation_fraction()
 	camera.transform = _cam_prev.interpolate_with(_cam_cur, f)
 	car_nodes[_player_index].visible = race_cam.view != RaceCamera.View.BUMPER
