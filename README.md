@@ -20,9 +20,10 @@ godot --headless --path . --script res://tests/physics_test.gd # drive on every 
 godot --headless --path . --script res://tests/ai_test.gd      # AI race on every race track
 godot --headless --path . --script res://tests/race_test.gd    # full races: laps, positions, results
 godot --headless --path . --script res://tests/menu_test.gd    # menus: every card's art, every driver's car
+godot --headless --path . --script res://tests/input_test.gd   # simulated controller in the menus and the pause menu
 ```
 
-Menus: left/right (or the stick) to choose, Enter (controller A) to pick, Esc (controller B) to go back, and up/down on the track screen to change the laps. In a race started from the menus, Esc (controller Start) goes back to them, as do Enter and A on the results board.
+Menus: left/right (d-pad or stick, which step one card at a time and repeat when held) to choose, Enter (controller A) to pick, Esc (controller B) to go back, and up/down on the track screen to change the laps. In a race, Esc or controller Start pauses everything and opens Resume, Restart race and Quit to main menu; Start, Esc or B resumes. Switching away from the window pauses too. Enter or A on the results board goes back to the menus.
 
 Driving: arrow keys steer, accelerate and brake, Space is the handbrake, A/Z change gear (automatic box: Z twice for reverse), R restarts the race, T puts you back on track. V cycles the original's four views (bumper, chase low, chase, chase close). F toggles a free camera (right mouse to look, WASD to move). M turns the music on or off. F1 cycles the HUD: modern, the original dash in every view, or off. F2 switches the modern HUD between see-through (the default) and solid. Tab shows the track and car menu, which hides itself when the lights go green. After the finish, Enter (controller A) brings up the results straight away.
 

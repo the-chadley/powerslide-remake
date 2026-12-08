@@ -16,6 +16,9 @@ extends Node3D
 ## behind your car. F1 cycles the HUD: modern (the original dash strip
 ## only in the bumper view), the original dash in every view, or off.
 ## The track and car menu hides when the lights go green; Tab shows it.
+## Esc or controller Start pauses the race (scripts/menu/pause_menu.gd):
+## Resume, Restart race, Quit to main menu (or Quit game when started
+## without the menus). Losing window focus pauses as well.
 ##
 ## The race runs the track's number of laps (powerslide.str "num laps").
 ## Once you are over the line the camera moves to the track's finish camera,
@@ -80,6 +83,7 @@ const HUD_MODES := ["Modern HUD", "Original dash", "HUD off"]
 ## Tab keeps the menu up through the race.
 var _menu_pinned := false
 var results: RaceResults
+var pause_menu: PauseMenu
 ## Each car's driver and car name, in world.vehicles order.
 var car_drivers: Array[String] = []
 var car_names: Array[String] = []
@@ -218,6 +222,21 @@ func _ready() -> void:
 	$UI.move_child(modern_hud, 0)
 	results = RaceResults.new()
 	$UI.add_child(results)
+	pause_menu = PauseMenu.new()
+	pause_menu.quit_label = "Quit to main menu" if _from_menu else "Quit game"
+	var shell := PFArchive.new()
+	if shell.open(dir.path_join("gameshell.pf")) == OK:
+		pause_menu.set_sounds(ITSSound.load(shell, "data/gameshell/over.its", false),
+			ITSSound.load(shell, "data/gameshell/down.its", false))
+	pause_menu.restart_requested.connect(func() -> void:
+		if player:
+			_reset_player())
+	pause_menu.quit_requested.connect(func() -> void:
+		if _from_menu:
+			_to_menu()
+		else:
+			get_tree().quit())
+	$UI.add_child(pause_menu)
 
 	hud = Label.new()
 	hud.add_theme_font_size_override("font_size", 28)
@@ -533,9 +552,14 @@ func _on_pad_button(button: JoyButton) -> void:
 				_to_menu()
 			elif _finish_handled:
 				_show_results()
-		JOY_BUTTON_B, JOY_BUTTON_START:
-			if _from_menu and (results.visible or button == JOY_BUTTON_START):
+		JOY_BUTTON_B:
+			if _from_menu and results.visible:
 				_to_menu()
+		JOY_BUTTON_START:
+			if _from_menu and results.visible:
+				_to_menu()
+			else:
+				pause_menu.open()
 		JOY_BUTTON_X:
 			player.recovery.request()
 
@@ -563,7 +587,14 @@ func _give_player_to_ai() -> void:
 
 ## Back to the front end, which opens on the track screen.
 func _to_menu() -> void:
+	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/front_end.tscn")
+
+
+## Losing the window (alt-tab) pauses a race in progress.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and player and pause_menu and not results.visible 			and _screenshot_path == "" and not _autopilot:
+		pause_menu.open()
 
 
 func _show_results() -> void:
@@ -706,8 +737,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif _finish_handled:
 					_show_results()
 			KEY_ESCAPE:
-				if _from_menu:
+				if _from_menu and results.visible:
 					_to_menu()
+				else:
+					pause_menu.open()
 
 
 func _process(delta: float) -> void:

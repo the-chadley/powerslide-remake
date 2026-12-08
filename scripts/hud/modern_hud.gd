@@ -343,7 +343,7 @@ func _update_direction(delta: float) -> void:
 
 
 func _draw() -> void:
-	if _vehicle == null:
+	if _vehicle == null or size.y < 100.0:
 		return
 	if _font == null:
 		_font = get_theme_default_font()

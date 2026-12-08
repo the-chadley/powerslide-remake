@@ -109,6 +109,7 @@ var _music: AudioStreamPlayer
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	focus_mode = Control.FOCUS_ALL
+	get_tree().paused = false
 	if _wants_race_directly():
 		get_tree().change_scene_to_file.call_deferred(RACE_SCENE)
 		return
@@ -135,6 +136,9 @@ func _ready() -> void:
 		_music.stream = mp3
 		_music.volume_db = linear_to_db(0.6)
 		_music.play()
+	var input := MenuInput.new()
+	input.command.connect(_on_command)
+	add_child(input)
 	_restore()
 	grab_focus()
 	_debug_args()
@@ -417,30 +421,29 @@ func _gui_input(event: InputEvent) -> void:
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_move(1)
 		accept_event()
+
+
+## Keyboard and controller, through MenuInput (stick and d-pad repeat
+## one card at a time; nothing depends on GUI focus).
+func _on_command(cmd: String) -> void:
+	if _loading or _error != "":
 		return
 	if _step == Step.TITLE:
-		if (event is InputEventKey or event is InputEventJoypadButton) and event.is_pressed() and not event.is_echo():
-			if event.is_action("ui_cancel"):
-				return
+		if cmd in ["accept", "start"]:
 			_down.play()
 			_go(Step.MODE)
-			accept_event()
 		return
-	if event.is_action_pressed("ui_left", true):
-		_move(-1)
-	elif event.is_action_pressed("ui_right", true):
-		_move(1)
-	elif event.is_action_pressed("ui_up", true) and _step == Step.TRACK:
-		_change_laps(1)
-	elif event.is_action_pressed("ui_down", true) and _step == Step.TRACK:
-		_change_laps(-1)
-	elif event.is_action_pressed("ui_accept"):
-		_pick()
-	elif event.is_action_pressed("ui_cancel"):
-		_back()
-	else:
-		return
-	accept_event()
+	match cmd:
+		"left": _move(-1)
+		"right": _move(1)
+		"up":
+			if _step == Step.TRACK:
+				_change_laps(1)
+		"down":
+			if _step == Step.TRACK:
+				_change_laps(-1)
+		"accept": _pick()
+		"back", "start": _back()
 
 
 func _move(d: int) -> void:
