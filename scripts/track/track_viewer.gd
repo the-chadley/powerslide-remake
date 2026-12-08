@@ -36,6 +36,7 @@ extends Node3D
 ##   --steer=<left|right>    and steer while doing so (from halfway)
 ##   --wait=<seconds>        wait this long before a screenshot
 ##   --laps=<n>              race this many laps instead of the track's own
+##   --fox=<minutes>         Fox and Hounds: first to this long as the fox
 ##   --autopilot             the AI drives your car (for demos and tests)
 ##   --screenshot=<png path> save a screenshot after loading, then quit
 ##   --powerslide-dir=<path> game install folder
@@ -97,6 +98,13 @@ var _player_folder := ""
 ## worked out once at the finish so the board shows the same order.
 var _championship := false
 var _final_results: Array[Dictionary] = []
+## Fox and Hounds (scripts/race/fox_hounds.gd): minutes to win, 0 = a race.
+var _fox_minutes := 0.0
+var fox: FoxHounds
+var fox_hud: FoxHud
+var _fox_marker: Label3D
+var _fox_was := -1
+const FOX_OPPONENTS := 3
 var _physics_steps := 0
 var race_cam := RaceCamera.new()
 var _cam_prev := Transform3D.IDENTITY
@@ -178,6 +186,8 @@ func _ready() -> void:
 			_wait_seconds = float(arg.trim_prefix("--wait="))
 		elif arg.begins_with("--laps="):
 			_laps_override = int(arg.trim_prefix("--laps="))
+		elif arg.begins_with("--fox="):
+			_fox_minutes = float(arg.trim_prefix("--fox="))
 		elif arg == "--autopilot":
 			_autopilot = true
 		elif arg.begins_with("--difficulty="):
@@ -191,6 +201,7 @@ func _ready() -> void:
 		_laps_override = RaceConfig.laps
 		_time_trial = RaceConfig.time_trial
 		_championship = RaceConfig.championship
+		_fox_minutes = RaceConfig.fox_minutes
 
 	var crud := StrSettings.from_archive(game.store, "data/misc/racecrud.str")
 	if crud:
@@ -233,6 +244,21 @@ func _ready() -> void:
 	modern_hud.glass = GameSettings.glass
 	$UI.add_child(modern_hud)
 	$UI.move_child(modern_hud, 0)
+	fox_hud = FoxHud.new()
+	fox_hud.visible = false
+	$UI.add_child(fox_hud)
+	$UI.move_child(fox_hud, 0)
+	_fox_marker = Label3D.new()
+	_fox_marker.text = "FOX"
+	_fox_marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_fox_marker.no_depth_test = true
+	_fox_marker.fixed_size = true
+	_fox_marker.pixel_size = 0.0012
+	_fox_marker.font_size = 48
+	_fox_marker.outline_size = 12
+	_fox_marker.modulate = Color(1.0, 0.55, 0.15)
+	_fox_marker.visible = false
+	add_child(_fox_marker)
 	results = RaceResults.new()
 	$UI.add_child(results)
 	pause_menu = PauseMenu.new()
@@ -364,14 +390,15 @@ func _build_grid() -> void:
 
 	var player_entry := [cars[car_list.selected], skin_list.get_item_text(skin_list.selected) if skin_list.selected >= 0 else "base"]
 	var folder: String = tracks[track_list.selected].folder
-	var solo := _time_trial or SOLO_TRACKS.has(_track_section.to_lower().trim_suffix(" parameters"))
+	var fox_mode := _fox_minutes > 0.0
+	var solo := not fox_mode and (_time_trial or SOLO_TRACKS.has(_track_section.to_lower().trim_suffix(" parameters")))
 
 	# The original's grid: opponents in positions 0-10, you at the back.
 	# Each entry: [car dict, paint job, AI slot or -1 for you].
 	var lineup: Array = []
 	if not solo:
 		for e in RaceLineup.build(game, _difficulty, player_entry[1]):
-			if lineup.size() >= grid.size() - 1:
+			if lineup.size() >= grid.size() - 1 or (fox_mode and lineup.size() >= FOX_OPPONENTS):
 				break
 			var ci := _index_of(cars, "name", e.car)
 			if ci >= 0:
@@ -384,7 +411,10 @@ func _build_grid() -> void:
 		world.clear()
 	world = PhysicsWorld.new()
 	world.track = collision
-	if not solo:
+	var count := mini(grid.size(), lineup.size())
+	fox = FoxHounds.new(count, _fox_minutes * 60.0, _results_rng) if fox_mode else null
+	_fox_was = -1
+	if not solo and not fox_mode:
 		# Racing line for putting crashed cars back on track facing the right way.
 		var line := AIDriverData.load(game.data, folder, _difficulty, 0)
 		if line:
@@ -407,7 +437,9 @@ func _build_grid() -> void:
 			_player_index = world.vehicles.size()
 		else:
 			var brain := AIDriverData.load(game.data, folder, _difficulty, lineup[i][2])
-			if brain:
+			if brain and fox_mode:
+				ChaseDriver.new(brain, v, fox, world.vehicles.size(), lap_track.positions if lap_track else PackedVector3Array())
+			elif brain:
 				var ai := AIDriver.new(brain, v)
 				ai.is_speedway = _track_section.to_lower().begins_with("speedway")
 				ai.is_mineshaft = _track_section.to_lower().begins_with("mineshaft")
@@ -427,7 +459,7 @@ func _build_grid() -> void:
 	if player:
 		player.engine.automatic = GameSettings.transmission != "manual"
 	race = null
-	if lap_track and player:
+	if lap_track and player and not fox_mode:
 		race = RaceProgress.new(lap_track, world.vehicles, _player_index,
 			_laps_override if _laps_override > 0 else int(game.settings.get_string(_track_section, "num laps", "3")))
 	_finish_handled = false
@@ -439,6 +471,8 @@ func _build_grid() -> void:
 	var names: Array[String] = []
 	for d in car_drivers:
 		names.append(d.capitalize())
+	fox_hud.setup(fox, world.vehicles, _display_names(), _player_index)
+	_fox_marker.visible = fox != null
 	var me := _player_index if player else -1
 	modern_hud.setup(player, race, lap_track, names,
 		car_folders[me] if me >= 0 and me < car_folders.size() else "",
@@ -511,6 +545,8 @@ func _physics_process(_delta: float) -> void:
 		player.steer_axis = 0.0 if player.steer_left or player.steer_right else GameSettings.strength("steer_left") - GameSettings.strength("steer_right")
 	world.step()
 	_physics_steps += 1
+	if fox and world.race_on:
+		_step_fox()
 	if race and world.race_on:
 		race.step()
 		if race.player().lap_completed and player.ai == null:
@@ -602,6 +638,24 @@ func _play_music() -> void:
 	audio.play_music(game.install_dir, GameSettings.music_track(own))
 
 
+# --- Fox and Hounds ------------------------------------------------------------
+
+func _step_fox() -> void:
+	var positions: Array[Vector3] = []
+	for v in world.vehicles:
+		positions.append(v.pos)
+	fox.step(positions, 1.0 / PhysicsWorld.STEP_HZ)
+	if fox.fox != _fox_was:
+		if _fox_was >= 0:
+			var who := "You" if fox.fox == _player_index else _display_names()[fox.fox]
+			_recovery_note = "%s caught the fox!" % who
+			_recovery_note_until = Time.get_ticks_msec() + 2500
+		_fox_was = fox.fox
+	if fox.is_over() and not _finish_handled:
+		_finish_handled = true
+		get_tree().create_timer(3.0).timeout.connect(_show_results)
+
+
 # --- Records (scripts/core/save_data.gd) ---------------------------------------
 
 ## Demo, test and screenshot runs leave the player's records alone.
@@ -660,6 +714,9 @@ func _give_player_to_ai() -> void:
 		player.steer_right = false
 		player.steer_axis = 0.0
 		player.engine.automatic = true
+		if fox:
+			ChaseDriver.new(brain, player, fox, _player_index, lap_track.positions if lap_track else PackedVector3Array())
+			return
 		var ai := AIDriver.new(brain, player)
 		ai.is_speedway = _track_section.to_lower().begins_with("speedway")
 		ai.is_mineshaft = _track_section.to_lower().begins_with("mineshaft")
@@ -693,6 +750,13 @@ func _score_championship() -> void:
 
 
 func _show_results() -> void:
+	if fox and not results.visible:
+		var rows := []
+		var who := _display_names()
+		for e in fox.standings():
+			rows.append({"name": who[e.index], "car": car_names[e.index], "seconds": e.seconds, "me": e.index == _player_index})
+		results.show_fox(tracks[track_list.selected].name, rows, fox.target_seconds)
+		return
 	if race == null or results.visible:
 		return
 	if _final_results.is_empty():
@@ -835,6 +899,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if fox and fox.fox >= 0 and fox.fox < car_nodes.size():
+		_fox_marker.global_position = car_nodes[fox.fox].global_position + Vector3.UP * 3.0
+		_fox_marker.visible = not fox.is_over()
 	if player:
 		var bumper := _camera_mode == "chase" and race_cam.view == RaceCamera.View.BUMPER
 		race_hud.dash_visible = hud_mode == 1 or (hud_mode == 0 and bumper)

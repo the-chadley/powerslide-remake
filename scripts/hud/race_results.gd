@@ -60,6 +60,41 @@ func show_results(track_name: String, entries: Array[Dictionary], names: Array[S
 	visible = true
 
 
+## Fox and Hounds: rows [{name, car, seconds, me}], most time as the fox first.
+func show_fox(track_name: String, rows: Array, target: float) -> void:
+	for c in get_children():
+		c.queue_free()
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	add_child(box)
+	var title := Label.new()
+	title.text = "%s  -  Fox and Hounds, first to %s" % [track_name, FoxHud.clock(target)]
+	title.add_theme_font_size_override("font_size", 30)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 28)
+	grid.add_theme_constant_override("v_separation", 4)
+	box.add_child(grid)
+	for h in ["", "Driver", "Car", "Time as fox"]:
+		grid.add_child(_cell(h, Color(0.85, 0.7, 0.4), 18))
+	for k in rows.size():
+		var e: Dictionary = rows[k]
+		var col := Color(1.0, 0.85, 0.2) if e.me else Color.WHITE
+		grid.add_child(_cell(_ordinal(k + 1), col, 20))
+		grid.add_child(_cell(String(e.name) + (" (you)" if e.me else ""), col, 20))
+		grid.add_child(_cell(e.car, col, 20))
+		grid.add_child(_cell(FoxHud.clock(e.seconds), col, 20))
+	var hint := Label.new()
+	hint.text = "R (controller Back) to play again"
+	hint.add_theme_font_size_override("font_size", 16)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.modulate = Color(0.8, 0.8, 0.8)
+	box.add_child(hint)
+	visible = true
+
+
 func _cell(text: String, col: Color, font_size: int) -> Label:
 	var l := Label.new()
 	l.text = text

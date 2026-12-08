@@ -17,6 +17,8 @@ static var laps := 0
 static var time_trial := false
 ## A championship race: the result goes to Championship.current().
 static var championship := false
+## Fox and Hounds: minutes as the fox to win; 0 for a race.
+static var fox_minutes := 0
 ## Where the menus were, so returning lands on the track screen with the
 ## same choices: {step, mode, difficulty, track, car, driver}.
 static var menu_state := {}

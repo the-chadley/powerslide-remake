@@ -93,13 +93,15 @@ var _hit: Array = []                # [Rect2 in stage space, item index]
 var _loading := false
 var _loading_frames := 0
 
-var _mode := "single"               # single, time trial or champ
+var _mode := "single"               # single, time trial, champ or fox
 var _champ: Championship            # the championship on the CHAMP step
 var _retire_until := 0              # retire asks twice: until this tick
 var _difficulty := 1
 var _track := {}                    # chosen entries from game lists
 var _car_folder := ""
 var _laps := {}                     # track section -> laps chosen
+var _fox_minutes := 2               # Fox and Hounds target, 1-10 (the original's was 4)
+const FOX_TRACKS := ["foxnhound1 track", "foxnhound2 track"]
 
 var _title_font: Font
 var _font: Font
@@ -224,6 +226,7 @@ func _restore() -> void:
 	_laps = m.get("laps", {})
 	_sel = m.get("sel", {}).duplicate()
 	_car_folder = m.get("car_folder", "")
+	_fox_minutes = m.get("fox_minutes", _fox_minutes)
 	if _mode == "champ":
 		_champ = Championship.current()
 		if _champ:
@@ -295,6 +298,8 @@ func _build_items(step: Step) -> Array[Dictionary]:
 				"desc": "One race against the original's AI drivers on the track of your choice."})
 			out.append({"key": "time trial", "name": "Time Trial", "strip": "time.bmp", "frames": 4, "enabled": true,
 				"desc": "Just you and the clock. Set your best lap with no one in the way."})
+			out.append({"key": "fox", "name": "Fox and Hounds", "strip": "fox.bmp", "frames": 4, "enabled": true,
+				"desc": "One car is the fox and the rest chase it. Touch the fox to take its place; the first to spend the set time as the fox wins. The original played it between people only; here three AI hounds join you."})
 			out.append({"key": "options", "name": "Options", "strip": "option.bmp", "frames": 4, "enabled": true,
 				"desc": "Controls, sound, display and HUD settings. Also in the pause menu during a race."})
 			out.append({"key": "exit", "name": "Exit", "strip": "exit.bmp", "frames": 4, "enabled": true,
@@ -305,7 +310,7 @@ func _build_items(step: Step) -> Array[Dictionary]:
 					"enabled": true, "desc": DIFFICULTY_TEXT[k][1]})
 		Step.TRACK:
 			var all := game.list_tracks()
-			for sec in _list("available tracks"):
+			for sec in (FOX_TRACKS if _mode == "fox" else _list("available tracks")):
 				for t: Dictionary in all:
 					if String(t.section).to_lower() == sec.to_lower() + " parameters":
 						var section := String(t.section)
@@ -407,6 +412,9 @@ func _pick() -> void:
 				"time trial":
 					_mode = "time trial"
 					_go(Step.TRACK)
+				"fox":
+					_mode = "fox"
+					_go(Step.DIFFICULTY)
 				_:
 					_mode = "single"
 					_go(Step.DIFFICULTY)
@@ -474,6 +482,7 @@ func _start_champ_race() -> void:
 	_difficulty = _champ.difficulty
 	RaceConfig.active = true
 	RaceConfig.championship = true
+	RaceConfig.fox_minutes = 0
 	RaceConfig.track_folder = _track.folder
 	RaceConfig.track_section = _track.section
 	RaceConfig.car_name = _champ.car_name
@@ -498,9 +507,10 @@ func _start_race(driver: String) -> void:
 	RaceConfig.skin = driver
 	RaceConfig.difficulty = RaceLineup.DIFFICULTIES[_difficulty]
 	RaceConfig.time_trial = _mode == "time trial"
+	RaceConfig.fox_minutes = _fox_minutes if _mode == "fox" else 0
 	RaceConfig.laps = _laps_for(_track.section)
 	RaceConfig.menu_state = {"mode": _mode, "difficulty": _difficulty, "laps": _laps, "sel": _sel.duplicate(),
-		"car_folder": _car_folder}
+		"car_folder": _car_folder, "fox_minutes": _fox_minutes}
 	_loading = true
 	_loading_frames = 0
 	var tween := create_tween()
@@ -588,6 +598,10 @@ func _move(d: int) -> void:
 
 func _change_laps(d: int) -> void:
 	var item := _items[_sel[_step]]
+	if _mode == "fox":
+		_fox_minutes = clampi(_fox_minutes + d, 1, 10)
+		_over.play()
+		return
 	_laps[item.section] = clampi(_laps_for(item.section) + d, 1, 20)
 	_over.play()
 
@@ -735,7 +749,7 @@ func _draw_header() -> void:
 	_label(Vector2(120, 186), heading.to_upper(), 84, CREAM, HORIZONTAL_ALIGNMENT_LEFT, -1, true)
 	var sub := ""
 	match _step:
-		Step.TRACK: sub = ("Time trial" if _mode == "time trial" else "Single race, " + DIFFICULTY_TEXT[_difficulty][0])
+		Step.TRACK: sub = ("Time trial" if _mode == "time trial" else ("Fox and Hounds, " if _mode == "fox" else "Single race, ") + DIFFICULTY_TEXT[_difficulty][0])
 		Step.CAR: sub = String(_track.name) if _mode != "champ" else "Championship, " + DIFFICULTY_TEXT[_difficulty][0]
 		Step.CHAMP:
 			if _champ:
@@ -794,7 +808,7 @@ func _draw_cards() -> void:
 			if t:
 				draw_texture_rect(t, r, false, Color(1, 1, 1, a))
 			draw_rect(r, Color(ORANGE if selected else Color(0, 0, 0), a), false, 3.0 if selected else 2.0)
-		if item.get("solo", false) and _mode != "time trial":
+		if item.get("solo", false) and _mode != "time trial" and _mode != "fox":
 			_badge(Vector2(r.end.x - 12, r.position.y + 12), "SOLO", a)
 		if _step == Step.CHAMP and _champ:
 			var badge := _champ_badge(i)
@@ -849,6 +863,10 @@ func _draw_details() -> void:
 	var text_w := panel.size.x - 72
 	var right := ""
 	match _step:
+		Step.TRACK when _mode == "fox":
+			right = "Fox time  %d min   (up/down)" % _fox_minutes
+			text_w -= 420
+			_label(Vector2(panel.end.x - 420, y + 42), "3 AI hounds, " + DIFFICULTY_TEXT[_difficulty][0], 24, MUTED)
 		Step.TRACK:
 			var laps := _laps_for(item.section)
 			right = "Laps  %d   (up/down to change)" % laps
@@ -978,7 +996,7 @@ func _draw_stats(item: Dictionary, at: Vector2) -> void:
 func _draw_footer() -> void:
 	var hints := "Left / Right  Choose      Enter / A  Select      Esc / B  Back"
 	if _step == Step.TRACK:
-		hints = "Left / Right  Choose      Up / Down  Laps      Enter / A  Select      Esc / B  Back"
+		hints = "Left / Right  Choose      Up / Down  %s      Enter / A  Select      Esc / B  Back" % ("Fox time" if _mode == "fox" else "Laps")
 	elif _step == Step.CHAMP and _champ:
 		hints = "Enter / A  Continue      Esc / B  Back" if _champ.is_finished() else \
 			"Enter / A  Race %d      Left / Right  Races      X / Delete  Retire      Esc / B  Back" % (_champ.races_done + 1)
