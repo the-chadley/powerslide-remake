@@ -635,7 +635,15 @@ func _draw_direction(vw: float, vh: float, u: float) -> void:
 		var q := (rot * p) * squash * u
 		pts.append(c + q)
 		shadow.append(c + q + Vector2(0, 7 * u))
-	draw_colored_polygon(shadow, Color(0.25, 0.0, 0.0, 0.85))
-	draw_colored_polygon(pts, Color(0.92, 0.1, 0.06))
+	# Fixed triangles (the head as a fan from the tip, then the shaft), not
+	# draw_colored_polygon: four of the arrow's points sit on one line, and
+	# Godot's triangulator rejects the shape at a few angles ("Invalid polygon
+	# data, triangulation failed").
+	var tris := PackedInt32Array([0, 1, 2, 0, 2, 5, 0, 5, 6, 2, 3, 4, 2, 4, 5])
+	var ci := get_canvas_item()
+	RenderingServer.canvas_item_add_triangle_array(ci, tris, shadow,
+		PackedColorArray([Color(0.25, 0.0, 0.0, 0.85)]))
+	RenderingServer.canvas_item_add_triangle_array(ci, tris, pts,
+		PackedColorArray([Color(0.92, 0.1, 0.06)]))
 	pts.append(pts[0])
 	draw_polyline(pts, Color(1.0, 0.55, 0.45), 2.5 * u, true)
