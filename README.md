@@ -1,10 +1,12 @@
 # Powerslide Remake
 
-A project to modernise **Powerslide**, the late-1990s PC off-road racing game, so it runs well on current Windows hardware with modern rendering, resolutions and input.
+A project to modernise **Powerslide**, the late-1990s PC off-road racing game, with modern rendering, resolutions and input, and to bring it to more platforms than the original's Windows: Windows, Linux and macOS builds today, with Android, iPhone and a web version as possible later targets. It plays from your own copy of the original game.
+
+**Testers:** download a build from the Releases page and read [TESTING.md](TESTING.md).
 
 ## Ground rules
 
-- The original game install (`C:\Steam\steamapps\common\Powerslide`) is the reference copy. It stays untouched and is treated as read-only.
+- The original game install (for example `C:\Steam\steamapps\common\Powerslide`) is the reference copy. It stays untouched and is treated as read-only.
 - Original game assets are never committed to this repository. Anyone building the project supplies their own legally owned copy of the game.
 - Build output stays out of the repository.
 
