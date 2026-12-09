@@ -51,6 +51,8 @@ var _track: TrackCollision
 var _state: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 var _dist := [0.0]
+## Per terrain type, 0 (hard) to 1 (softest on this track); see _softness_table.
+var softness := PackedFloat32Array()
 ## Counters for tests: puffs emitted by kind.
 var counts := {"dust": 0, "smoke": 0, "exhaust": 0, "skid": 0}
 
@@ -69,6 +71,7 @@ func setup(cars: Array[PhysicsVehicle], track: TrackCollision, graph: PartGraph)
 	_cars = cars
 	_track = track
 	part_graph = graph if graph else PartGraph.new()
+	softness = _softness_table(track, part_graph)
 	_state.clear()
 	for v in cars:
 		_state.append(_new_state(v))
@@ -154,17 +157,19 @@ func _step_car(v: PhysicsVehicle, st: Dictionary, camera_pos: Vector3, density: 
 		var normal: Vector3 = c.normal
 		var rear := q < 2
 		var surf := part_graph.surface(c.terrain)
+		var soft := softness[c.terrain] if c.terrain >= 0 and c.terrain < softness.size() else 0.0
 
 		# Dust, gravel, snow: some just from rolling on it at speed, more
-		# when sliding, as much as the track's curve says.
-		var roll := clampf(speed / 220.0, 0.0, 1.0) * 0.35
+		# when sliding, as much as the track's curve says. The softer the
+		# ground, the more it throws up, even when just rolling.
+		var roll := clampf(speed / 220.0, 0.0, 1.0) * (0.15 + 0.45 * soft)
 		var amount := part_graph.amount(c.terrain, maxf(slip, roll))
 		if amount > 0.0:
-			st.dust[q] += amount * DUST_RATE * lod * (1.0 if rear else 0.45)
+			st.dust[q] += amount * DUST_RATE * (0.5 + 1.3 * soft) * lod * (1.0 if rear else 0.45)
 			while st.dust[q] >= 1.0:
 				st.dust[q] -= 1.0
-				_emit_dust(contact, vel, up, root.basis.z, wr, surf, slip)
-		elif slip > SMOKE_FROM:
+				_emit_dust(contact, vel, up, root.basis.z, wr, surf, slip, soft)
+		elif slip > SMOKE_FROM and soft < 0.5:
 			# Hard ground: tyre smoke.
 			var s := (slip - SMOKE_FROM) / (1.0 - SMOKE_FROM)
 			st.smoke[q] += s * SMOKE_RATE * lod * (1.0 if rear else 0.5)
@@ -195,7 +200,7 @@ func _step_car(v: PhysicsVehicle, st: Dictionary, camera_pos: Vector3, density: 
 ## Puffs from the wheels: thrown back and up, picking up some of the car's
 ## speed, in the surface's colours.
 func _emit_dust(at: Vector3, car_vel: Vector3, up: Vector3, backwards: Vector3, r: float,
-		surf: Dictionary, slip: float) -> void:
+		surf: Dictionary, slip: float, soft: float) -> void:
 	var back := -car_vel.normalized() if car_vel.length_squared() > r * r else backwards
 	var spread := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.2, 1), _rng.randf_range(-1, 1))
 	var vel := car_vel * _rng.randf_range(0.15, 0.4) + back * r * _rng.randf_range(2.0, 6.0) \
@@ -204,7 +209,7 @@ func _emit_dust(at: Vector3, car_vel: Vector3, up: Vector3, backwards: Vector3, 
 	start.a = _rng.randf_range(0.45, 0.7)
 	var pos := at + up * r * 0.3 + spread * r * 0.3
 	puffs.emit(pos, vel, start, surf.color_end, _rng.randf_range(0.8, 1.6),
-		r * _rng.randf_range(0.9, 1.4), r * _rng.randf_range(3.5, 5.5), 2.2, r * 6.0)
+		r * _rng.randf_range(0.9, 1.4), r * _rng.randf_range(3.5, 5.5) * (0.8 + 0.5 * soft), 2.2, r * 6.0)
 	counts.dust += 1
 
 
@@ -249,6 +254,30 @@ func _step_exhaust(v: PhysicsVehicle, st: Dictionary, root: Transform3D, r: floa
 			+ Vector3(_rng.randf_range(-1, 1), _rng.randf_range(0, 1), _rng.randf_range(-1, 1)) * r
 		puffs.emit(at, vel, c, EXHAUST_END, _rng.randf_range(0.6, 1.1), r * 0.5, r * 2.5, 3.0, -r * 1.0)
 		counts.exhaust += 1
+
+
+## How soft each terrain type is, from the track's terrain.txt: its rolling
+## resistance ("roll", which drags the wheels in the physics too) against the
+## softest surface on the track. Hard surfaces (tarmac, ice, metal) smoke
+## when the tyres slide; soft ones (sand, mud, snow) throw up more spray.
+## Surfaces that the track's partgraph gives no particles count as hard.
+static func _softness_table(track: TrackCollision, graph: PartGraph) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(PartGraph.TYPES)
+	if track == null or track.terrains.is_empty():
+		return out
+	var peak := 0.0
+	for i in PartGraph.TYPES:
+		if graph.surface(i).visible:
+			peak = maxf(peak, float(track.terrain(i).roll))
+	for i in PartGraph.TYPES:
+		if not graph.surface(i).visible:
+			out[i] = 0.0
+		elif peak > 0.0:
+			out[i] = clampf(float(track.terrain(i).roll) / peak, 0.0, 1.0)
+		else:
+			out[i] = 0.6   # loose, but the track doesn't say how loose
+	return out
 
 
 ## Which wheels touch the ground, on what terrain type, and the ground's

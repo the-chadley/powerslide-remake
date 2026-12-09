@@ -89,17 +89,18 @@ func _parse_test() -> int:
 
 func _track_test(game: GameData, t: Dictionary) -> int:
 	var graph := PartGraph.load_track(game.data, t.folder)
+	var de2 := DE2Mesh.parse(game.data.read_file("data/tracks/%s/%s" % [t.folder, t.de2]))
+	var col := TrackCollision.new()
+	col.init(de2, game.data, t.folder)
+	var soft := RaceEffects._softness_table(col, graph)
 	print("%s (%s): partgraph %s" % [t.name, t.folder, "found" if graph.loaded else "MISSING"])
 	for i in PartGraph.TYPES:
 		var s := graph.surface(i)
 		if s.visible:
-			print("  terrain %2d  %s -> %s  skid=%s  drag=%s gravity=%s size=%s" % [i,
+			print("  terrain %2d  soft=%.2f roll=%s  %s -> %s  skid=%s  drag=%s gravity=%s size=%s" % [i, soft[i], col.terrain(i).roll,
 				(s.color_start as Color).to_html(false), (s.color_end as Color).to_html(false),
 				s.skid, s.drag, s.gravity, s.size])
 
-	var de2 := DE2Mesh.parse(game.data.read_file("data/tracks/%s/%s" % [t.folder, t.de2]))
-	var col := TrackCollision.new()
-	col.init(de2, game.data, t.folder)
 	var grid := StartGrid.load_raw(game.data, t.folder)
 	if grid.size() < 2:
 		return 0
