@@ -4,6 +4,13 @@ A project to modernise **Powerslide**, the late-1990s PC off-road racing game, w
 
 **Testers:** download a build from the Releases page and read [TESTING.md](TESTING.md). **Plans:** see [ROADMAP.md](ROADMAP.md).
 
+| | |
+|---|---|
+| ![Racing on the desert track](docs/screenshots/race-desert.jpg) | ![Racing on the alpine track](docs/screenshots/race-alpine.jpg) |
+| ![Choosing a track, with lap records](docs/screenshots/menu-track.jpg) | ![Choosing a car](docs/screenshots/menu-car.jpg) |
+
+*Screenshots of the remake running on the original game's art. The art is read from the player's own copy and is not part of this repository.*
+
 ## Ground rules
 
 - The original game install (for example `C:\Steam\steamapps\common\Powerslide`) is the reference copy. It stays untouched and is treated as read-only.
