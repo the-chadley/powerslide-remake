@@ -8,7 +8,7 @@ nothing taken from the original files is stored in this repository.
 
 | Part | What happens (`scripts/car/car_enhancer.gd`) |
 |---|---|
-| Shape | The original triangles, unchanged, with normals smoothed across edges flatter than 50 degrees. Curved panels shade smoothly and creases stay sharp. Wheel places and physics are untouched, and the node layout (`Body`, `Wheel0`..`Wheel3`) is the same as Classic. |
+| Shape | Each original triangle becomes a curved patch of 36 (PN triangles): edges flatter than 50 degrees curve to follow the surface, sharper ones stay crisp creases, and the original corners never move. A body goes from about 700 triangles to about 25,000. Normals are smoothed the same way. Wheel places and physics are untouched, and the node layout (`Body`, `Wheel0`..`Wheel3`) is the same as Classic. |
 | Paint | Each driver's 256x256 paint job upscaled 4x to 1024x1024: an AI upscale with Real-ESRGAN when it's installed, otherwise Lanczos with sharpening. |
 | Relief | A normal map made from the paint job's brightness, so panel lines, rivets and grilles catch the light. |
 | Material | `scripts/car/car_paint.gdshader`: bare-metal areas shine, dark grime is matt, painted panels get a clear coat, plus fine procedural grain and scratches. |
@@ -30,4 +30,12 @@ the plain upscale until the next race.
 
 ```
 godot --headless --path . --script res://tests/enhanced_car_test.gd
+```
+
+## Comparing
+
+`tools/car_showroom.gd` renders one car Classic and Enhanced side by side:
+
+```
+godot --path . --script res://tools/car_showroom.gd -- --car=mustang --skin=pepper --out=/tmp/mustang
 ```

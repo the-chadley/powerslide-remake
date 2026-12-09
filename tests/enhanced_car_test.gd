@@ -32,7 +32,11 @@ func _init() -> void:
 				if na == null or nb == null:
 					continue
 				_check(na.position.is_equal_approx(nb.position), "%s: %s at the original's place" % [car.name, n])
-				_check(na.mesh.get_aabb().is_equal_approx(nb.mesh.get_aabb()), "%s: %s keeps the original's shape" % [car.name, n])
+				var ea := na.mesh.get_aabb()
+				var eb := nb.mesh.get_aabb()
+				_check((ea.position - eb.position).length() < 0.35 and (ea.end - eb.end).length() < 0.35,
+					"%s: %s keeps the original's size (%s vs %s)" % [car.name, n, ea, eb])
+				_check(na.mesh.get_faces().size() > nb.mesh.get_faces().size() * 20, "%s: %s is refined" % [car.name, n])
 				_check(na.material_override is ShaderMaterial, "%s: %s has the enhanced material" % [car.name, n])
 			a.free()
 			b.free()

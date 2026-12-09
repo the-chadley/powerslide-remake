@@ -91,7 +91,7 @@ func _get_enhanced_meshes(game: GameData, car: Dictionary) -> Dictionary:
 	var src := _get_meshes(game, car)
 	var out := {}
 	for k: int in src:
-		out[k] = CarEnhancer.smooth_mesh(src[k])
+		out[k] = CarEnhancer.refine_mesh(src[k])
 	_mesh_cache[key] = out
 	return out
 

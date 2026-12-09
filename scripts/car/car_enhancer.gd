@@ -5,9 +5,13 @@ extends RefCounted
 ## stored in the project; everything here is made at load time on the
 ## player's machine.
 ##
-##   * Mesh: the original triangles with normals smoothed across edges flatter
-##     than SMOOTH_ANGLE, so curved panels shade smoothly and hard creases
-##     stay sharp.
+##   * Mesh: each original triangle becomes a curved patch (PN triangles,
+##     split TESSELLATION times along each edge, so 36 triangles for one).
+##     Edges flatter than SMOOTH_ANGLE curve to follow the surface, so
+##     curved panels, arches and wheels round out; sharper edges stay
+##     straight creases. The original corners never move, and neighbouring
+##     patches share their edges exactly, so there are no gaps. Normals are
+##     then smoothed the same way.
 ##   * Paint: the driver's 256x256 texture upscaled 4x. With Real-ESRGAN
 ##     (realesrgan-ncnn-vulkan, BSD licence) installed this is an AI upscale,
 ##     run once per paint job and kept in user://hd_cars on this machine;
@@ -21,6 +25,7 @@ extends RefCounted
 ##     matt), a clear coat, and fine procedural scratches and flakes.
 
 const SMOOTH_ANGLE := 50.0
+const TESSELLATION := 6
 const UPSCALE := 4
 const CACHE := "user://hd_cars"
 const UPSCALER_MODEL := "realesrgan-x4plus"
@@ -32,6 +37,147 @@ static var _mutex := Mutex.new()
 static var _shader: Shader
 static var _detail: Texture2D
 static var _grain: Texture2D
+
+
+## A curved, finer copy of mesh (see the header), with smoothed normals.
+static func refine_mesh(mesh: ArrayMesh, level := TESSELLATION, angle_deg := SMOOTH_ANGLE) -> ArrayMesh:
+	var flat := ArrayMesh.new()
+	var cos_limit := cos(deg_to_rad(angle_deg))
+	for s in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(s)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		var uvs_in: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV] if arrays[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+		var count := idx.size() if idx.size() > 0 else verts.size()
+		var pos := PackedVector3Array()
+		var uv := PackedVector2Array()
+		pos.resize(count)
+		uv.resize(count)
+		for c in count:
+			var vi := idx[c] if idx.size() > 0 else c
+			pos[c] = verts[vi]
+			uv[c] = uvs_in[vi] if vi < uvs_in.size() else Vector2.ZERO
+		var tris := count / 3
+		var face_n := PackedVector3Array()
+		face_n.resize(tris)
+		for t in tris:
+			face_n[t] = (pos[t * 3 + 2] - pos[t * 3]).cross(pos[t * 3 + 1] - pos[t * 3]).normalized()
+		# Smoothed normal at each corner, over the faces near its own angle.
+		var at := {}
+		for c in count:
+			var key := _key(pos[c])
+			if not at.has(key):
+				at[key] = []
+			(at[key] as Array).append(c / 3)
+		var corner_n := PackedVector3Array()
+		corner_n.resize(count)
+		for c in count:
+			var own := face_n[c / 3]
+			var sum := Vector3.ZERO
+			for t: int in at[_key(pos[c])]:
+				if face_n[t].dot(own) >= cos_limit:
+					sum += face_n[t]
+			corner_n[c] = sum.normalized() if sum.length() > 0.0 else own
+		# Each edge's two inner control points, agreed by both its triangles.
+		var edges := {}
+		for t in tris:
+			for e in 3:
+				var a := t * 3 + e
+				var b := t * 3 + (e + 1) % 3
+				var k := _edge_key(pos[a], pos[b])
+				if not edges.has(k):
+					edges[k] = []
+				(edges[k] as Array).append([a, b, t])
+		var ctrl := {}
+		for k: String in edges:
+			var list: Array = edges[k]
+			var a: int = list[0][0]
+			var b: int = list[0][1]
+			var pa := pos[a]
+			var pb := pos[b]
+			var curved := list.size() == 2 and face_n[list[0][2]].dot(face_n[list[1][2]]) >= cos_limit
+			var na := corner_n[a]
+			var nb := corner_n[b]
+			if curved:
+				# The other triangle's corners for the same two places.
+				var o: Array = list[1]
+				var oa: int = o[0] if pos[o[0]].is_equal_approx(pa) else o[1]
+				var ob: int = o[1] if oa == o[0] else o[0]
+				na = (na + corner_n[oa]).normalized()
+				nb = (nb + corner_n[ob]).normalized()
+			var near_a := (2.0 * pa + pb) / 3.0
+			var near_b := (pa + 2.0 * pb) / 3.0
+			if curved:
+				near_a -= (pb - pa).dot(na) * na / 3.0
+				near_b -= (pa - pb).dot(nb) * nb / 3.0
+			ctrl[k] = [pa, near_a, near_b]
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for t in tris:
+			var p := [pos[t * 3], pos[t * 3 + 1], pos[t * 3 + 2]]
+			var q := [uv[t * 3], uv[t * 3 + 1], uv[t * 3 + 2]]
+			var b := {}   # control point "ijk" (i+j+k = 3) -> position
+			b["300"] = p[0]
+			b["030"] = p[1]
+			b["003"] = p[2]
+			for e in 3:
+				var i0 := e
+				var i1 := (e + 1) % 3
+				var cp: Array = ctrl[_edge_key(p[i0], p[i1])]
+				var c0: Vector3 = cp[1] if (cp[0] as Vector3).is_equal_approx(p[i0]) else cp[2]
+				var c1: Vector3 = cp[2] if (cp[0] as Vector3).is_equal_approx(p[i0]) else cp[1]
+				b[_ijk(i0, 2, i1, 1)] = c0
+				b[_ijk(i0, 1, i1, 2)] = c1
+			var e_avg: Vector3 = (b["210"] + b["120"] + b["021"] + b["012"] + b["102"] + b["201"]) / 6.0
+			var v_avg: Vector3 = (p[0] + p[1] + p[2]) / 3.0
+			b["111"] = e_avg + (e_avg - v_avg) / 2.0
+			# Evaluate on a grid and emit the small triangles.
+			var grid := {}
+			for i in level + 1:
+				for j in level + 1 - i:
+					var k := level - i - j
+					var u := float(i) / level
+					var v := float(j) / level
+					var w := float(k) / level
+					var pt: Vector3 = b["300"] * u * u * u + b["030"] * v * v * v + b["003"] * w * w * w \
+						+ 3.0 * (b["210"] * u * u * v + b["120"] * u * v * v + b["201"] * u * u * w \
+						+ b["102"] * u * w * w + b["021"] * v * v * w + b["012"] * v * w * w) \
+						+ 6.0 * b["111"] * u * v * w
+					grid[Vector2i(i, j)] = [pt, q[0] * u + q[1] * v + q[2] * w]
+			for i in level:
+				for j in level - i:
+					_emit(st, grid[Vector2i(i, j)], grid[Vector2i(i + 1, j)], grid[Vector2i(i, j + 1)])
+					if i + j < level - 1:
+						_emit(st, grid[Vector2i(i + 1, j)], grid[Vector2i(i + 1, j + 1)], grid[Vector2i(i, j + 1)])
+		st.commit(flat)
+	return smooth_mesh(flat, angle_deg)
+
+
+static func _emit(st: SurfaceTool, a: Array, b: Array, c: Array) -> void:
+	# a, b, c turn the same way as the original triangle's corners.
+	for corner: Array in [a, b, c]:
+		st.set_uv(corner[1])
+		st.add_vertex(corner[0])
+
+
+static func _key(p: Vector3) -> Vector3i:
+	return Vector3i((p * 1000.0).round())
+
+
+static func _edge_key(a: Vector3, b: Vector3) -> String:
+	var ka := _key(a)
+	var kb := _key(b)
+	if ka < kb:
+		return "%s|%s" % [ka, kb]
+	return "%s|%s" % [kb, ka]
+
+
+## Control point name with weight wa on corner ia and wb on corner ib.
+static func _ijk(ia: int, wa: int, ib: int, wb: int) -> String:
+	var w := [0, 0, 0]
+	w[ia] = wa
+	w[ib] = wb
+	return "%d%d%d" % w
 
 
 ## A copy of mesh with smoothed normals (non-indexed triangle surfaces).
@@ -58,16 +204,16 @@ static func smooth_mesh(mesh: ArrayMesh, angle_deg := SMOOTH_ANGLE) -> ArrayMesh
 			face_n[t] = (c2 - a).cross(b - a)
 		var at := {}
 		for c in count:
-			var key := (corner_pos[c] * 1000.0).round()
+			var key := _key(corner_pos[c])
 			if not at.has(key):
-				at[key] = PackedInt32Array()
-			(at[key] as PackedInt32Array).append(c / 3)
+				at[key] = []
+			(at[key] as Array).append(c / 3)
 		var normals := PackedVector3Array()
 		normals.resize(count)
 		for c in count:
 			var own := face_n[c / 3].normalized()
 			var sum := Vector3.ZERO
-			for t: int in at[(corner_pos[c] * 1000.0).round()]:
+			for t: int in at[_key(corner_pos[c])]:
 				var n := face_n[t]
 				if n.normalized().dot(own) >= cos_limit:
 					sum += n
