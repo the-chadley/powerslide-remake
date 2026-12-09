@@ -33,6 +33,9 @@ const SMOKE_COLOR := Color(0.86, 0.86, 0.84, 0.42)
 const SMOKE_END := Color(0.72, 0.72, 0.72)
 const EXHAUST_COLOR := Color(0.32, 0.31, 0.3, 0.3)
 const EXHAUST_END := Color(0.55, 0.55, 0.55)
+## A surface's "roll" (terrain.txt) that counts as fully soft: the softest
+## ground on most of the original's tracks.
+const ROLL_SOFTEST := 0.0017
 const SKID_TARMAC := Color(0.05, 0.05, 0.05, 0.55)
 
 var quality := Quality.HIGH:
@@ -256,27 +259,20 @@ func _step_exhaust(v: PhysicsVehicle, st: Dictionary, root: Transform3D, r: floa
 		counts.exhaust += 1
 
 
-## How soft each terrain type is, from the track's terrain.txt: its rolling
-## resistance ("roll", which drags the wheels in the physics too) against the
-## softest surface on the track. Hard surfaces (tarmac, ice, metal) smoke
-## when the tyres slide; soft ones (sand, mud, snow) throw up more spray.
-## Surfaces that the track's partgraph gives no particles count as hard.
+## How soft each terrain type is, 0 (hard) to 1, from the track's
+## terrain.txt: its rolling resistance ("roll", which drags the wheels in the
+## physics too) on one fixed scale for every track, so the same ground
+## scores the same everywhere. Hard surfaces (tarmac, ice, metal) smoke when
+## the tyres slide; soft ones (sand, mud, snow) throw up more spray. Surfaces
+## that the track's partgraph gives no particles count as hard.
 static func _softness_table(track: TrackCollision, graph: PartGraph) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	out.resize(PartGraph.TYPES)
 	if track == null or track.terrains.is_empty():
 		return out
-	var peak := 0.0
 	for i in PartGraph.TYPES:
 		if graph.surface(i).visible:
-			peak = maxf(peak, float(track.terrain(i).roll))
-	for i in PartGraph.TYPES:
-		if not graph.surface(i).visible:
-			out[i] = 0.0
-		elif peak > 0.0:
-			out[i] = clampf(float(track.terrain(i).roll) / peak, 0.0, 1.0)
-		else:
-			out[i] = 0.6   # loose, but the track doesn't say how loose
+			out[i] = clampf(float(track.terrain(i).roll) / ROLL_SOFTEST, 0.0, 1.0)
 	return out
 
 
