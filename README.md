@@ -91,3 +91,7 @@ Crash recovery (a modern extra, not in the original): a car that stays upside do
 ## Credits
 
 The file format readers, physics and AI are ported from [powerslideremake](https://github.com/dm999/powerslideremake) by Dmitry Polubotko, MIT licence, (c) 2024. Powerslide is (c) Ratbag Games / GT Interactive; this project contains none of its assets.
+
+## License
+
+The remake's code is MIT licensed (see LICENSE), including the parts ported from dm999/powerslideremake under its own MIT license. Powerslide itself is not included and not covered: you need your own copy.
