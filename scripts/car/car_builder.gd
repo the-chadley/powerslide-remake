@@ -9,28 +9,45 @@ extends RefCounted
 ## Wheel positions come from "wheelbase front/back" minus "centre of gravity",
 ## mirrored in X for the other side. Front wheels use the first "wheel radii"
 ## value, rear wheels the second.
+##
+## HD cars: when use_hd is on and res://assets/cars/<folder>/<folder>.glb
+## exists, its "Body", "WheelFront" and "WheelRear" meshes replace the
+## original's on screen. Wheel places, sizes and the physics still come from
+## the player's install, so an HD car drives exactly like the original. The
+## node layout is the same either way (Body, Wheel0..Wheel3). Materials named
+## "Paint" and "Accent" take each driver's colours from skins.json beside the
+## .glb. See docs/hd_cars.md.
 
 const BODY_PART := 4
 ## Mesh part for each wheel, in physics order: rear right, rear left,
 ## front right, front left. Nodes are named Wheel0..Wheel3 in this order.
 const WHEEL_PARTS := [3, 2, 1, 0]
+const HD_ROOT := "res://assets/cars"
+
+## Use HD models where they exist (Options > Display > Car models).
+var use_hd := true
 
 var _mesh_cache: Dictionary = {}
 var _texture_cache: Dictionary = {}
+var _hd_cache: Dictionary = {}
+var _paint_cache: Dictionary = {}
 
 
 ## car: an entry from GameData.list_cars(). skin: a driver folder or "base".
 ## Returns a Node3D whose origin is the car's reference point, facing -Z.
 func build(game: GameData, car: Dictionary, skin: String) -> Node3D:
-	var meshes := _get_meshes(game, car)
-	if meshes.is_empty():
+	var hd := get_hd(car.folder) if use_hd else {}
+	var meshes := {} if not hd.is_empty() else _get_meshes(game, car)
+	if hd.is_empty() and meshes.is_empty():
 		return null
 	var params := game.car_params(car.folder)
 
 	var root := Node3D.new()
 	root.name = "%s (%s)" % [car.name, skin]
+	if not hd.is_empty():
+		root.set_meta("hd", true)
 
-	var mat := _make_material(game, car, skin)
+	var mat: Material = null if not hd.is_empty() else _make_material(game, car, skin)
 
 	var cog := Vector3.ZERO
 	var front := Vector3.ZERO
@@ -44,20 +61,110 @@ func build(game: GameData, car: Dictionary, skin: String) -> Node3D:
 	# wheel positions are given relative to it.
 	var body := MeshInstance3D.new()
 	body.name = "Body"
-	body.mesh = meshes[BODY_PART]
-	body.material_override = mat
 	body.position = Coords.position(-cog)
 	root.add_child(body)
+	if hd.is_empty():
+		body.mesh = meshes[BODY_PART]
+		body.material_override = mat
+	else:
+		body.mesh = hd.body
+		_paint(body, hd, skin)
 
 	var offsets := [back, Vector3(-back.x, back.y, back.z), front, Vector3(-front.x, front.y, front.z)]
+	var radii := params.get_floats("", "wheel radii") if params else PackedFloat64Array()
 	for i in 4:
 		var wheel := MeshInstance3D.new()
 		wheel.name = "Wheel%d" % i
-		wheel.mesh = meshes[WHEEL_PARTS[i]]
-		wheel.material_override = mat
 		wheel.position = Coords.position(offsets[i] - cog)
 		root.add_child(wheel)
+		if hd.is_empty():
+			wheel.mesh = meshes[WHEEL_PARTS[i]]
+			wheel.material_override = mat
+		else:
+			# The wheel node stays the contact point the physics and effects
+			# use; the model hangs under it, turned round for the left side
+			# and scaled to the radius in params.str.
+			var front_wheel := i >= 2
+			var m: Mesh = hd.front if front_wheel else hd.rear
+			var model := MeshInstance3D.new()
+			model.name = "Model"
+			model.mesh = m
+			var r := m.get_aabb().size.y * 0.5
+			var want := r
+			if radii.size() >= 2:
+				want = radii[0] if front_wheel else radii[1]
+			var b := Basis.IDENTITY.scaled(Vector3.ONE * (want / r if r > 0.0 else 1.0))
+			if i % 2 == 1:
+				b = Basis(Vector3.UP, PI) * b
+			model.transform = Transform3D(b, Vector3.ZERO)
+			_paint(model, hd, skin)
+			wheel.add_child(model)
 	return root
+
+
+## The HD model for a car folder as {"body", "front", "rear": Mesh, "skins":
+## Dictionary}, or {} if there is none.
+func get_hd(folder: String) -> Dictionary:
+	var key := folder.to_lower()
+	if _hd_cache.has(key):
+		return _hd_cache[key]
+	var out := {}
+	var path := "%s/%s/%s.glb" % [HD_ROOT, key, key]
+	if ResourceLoader.exists(path):
+		var scene := load(path) as PackedScene
+		var inst := scene.instantiate() if scene else null
+		if inst:
+			var body := _find_mesh(inst, "Body")
+			var front := _find_mesh(inst, "WheelFront")
+			var rear := _find_mesh(inst, "WheelRear")
+			if body and front and rear:
+				out = {"body": body, "front": front, "rear": rear, "skins": _load_skins(path.get_base_dir())}
+			else:
+				push_error("HD car %s needs Body, WheelFront and WheelRear meshes" % path)
+			inst.free()
+	_hd_cache[key] = out
+	return out
+
+
+static func _find_mesh(root: Node, node_name: String) -> Mesh:
+	var n := root.find_child(node_name, true, false)
+	if n is MeshInstance3D:
+		return (n as MeshInstance3D).mesh
+	if n:
+		for c in n.get_children():
+			if c is MeshInstance3D:
+				return (c as MeshInstance3D).mesh
+	return null
+
+
+static func _load_skins(dir: String) -> Dictionary:
+	var path := dir.path_join("skins.json")
+	if not FileAccess.file_exists(path):
+		return {}
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return data if data is Dictionary else {}
+
+
+## Gives the "Paint" and "Accent" surfaces the driver's colours.
+func _paint(mi: MeshInstance3D, hd: Dictionary, skin: String) -> void:
+	var skins: Dictionary = hd.skins
+	var colours: Variant = skins.get(skin.to_lower(), skins.get("default", null))
+	if not colours is Dictionary:
+		return
+	for s in mi.mesh.get_surface_count():
+		var src := mi.mesh.surface_get_material(s) as BaseMaterial3D
+		if src == null:
+			continue
+		var slot := src.resource_name.to_lower()
+		if not (colours as Dictionary).has(slot):
+			continue
+		var key := "%s|%s|%s" % [mi.mesh.get_rid().get_id(), s, colours[slot]]
+		var mat: BaseMaterial3D = _paint_cache.get(key)
+		if mat == null:
+			mat = src.duplicate() as BaseMaterial3D
+			mat.albedo_color = Color.html(String(colours[slot]))
+			_paint_cache[key] = mat
+		mi.set_surface_override_material(s, mat)
 
 
 func _get_meshes(game: GameData, car: Dictionary) -> Dictionary:

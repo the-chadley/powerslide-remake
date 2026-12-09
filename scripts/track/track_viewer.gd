@@ -512,6 +512,7 @@ func _build_grid() -> void:
 	car_names.clear()
 	var car_folders: Array[String] = []
 	var raw := StartGrid.load_raw(game.data, folder)
+	car_builder.use_hd = GameSettings.hd_cars
 	for i in mini(grid.size(), lineup.size()):
 		var car := car_builder.build(game, lineup[i][0], lineup[i][1])
 		if car == null:

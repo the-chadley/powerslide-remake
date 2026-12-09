@@ -137,6 +137,9 @@ func _build() -> void:
 					GameSettings.msaa = i
 					_apply_display(),
 				"Smooths the edges of the cars and tracks (MSAA).")
+			_choice("Car models", ["HD", "Classic"], func() -> int: return 0 if GameSettings.hd_cars else 1,
+				func(i: int) -> void: GameSettings.hd_cars = i == 0,
+				"HD: the remake's new models where a car has one, the original elsewhere. Classic: always the original. From the next race.")
 		2:
 			_slider("Master volume", func() -> int: return GameSettings.master, func(v: int) -> void: GameSettings.master = v)
 			_slider("Music volume", func() -> int: return GameSettings.music, func(v: int) -> void: GameSettings.music = v)

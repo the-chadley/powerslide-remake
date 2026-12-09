@@ -8,7 +8,7 @@ extends RefCounted
 ##   [game]     player_name, transmission, camera, pause_on_focus_loss, original_unlocks,
 ##              intro_videos
 ##   [video]    ffmpeg (optional path to ffmpeg, for the original's videos)
-##   [display]  window_mode, window_size, vsync, msaa
+##   [display]  window_mode, window_size, vsync, msaa, hd_cars
 ##   [sound]    master, music, effects (0-10, as the original's sliders),
 ##              race_music, music_choice
 ##   [hud]      style, glass
@@ -81,6 +81,7 @@ static var window_mode := 0
 static var window_size := Vector2i(1600, 900)
 static var vsync := true
 static var msaa := 1
+static var hd_cars := true            # HD car models where the remake has them
 static var master := 10
 static var music := 7                 # the original's defaults: 7 of 10
 static var effects := 7
@@ -113,6 +114,7 @@ static func ensure_loaded() -> void:
 	window_size = _cfg.get_value("display", "window_size", window_size)
 	vsync = _cfg.get_value("display", "vsync", vsync)
 	msaa = _cfg.get_value("display", "msaa", msaa)
+	hd_cars = _cfg.get_value("display", "hd_cars", hd_cars)
 	master = _cfg.get_value("sound", "master", master)
 	music = _cfg.get_value("sound", "music", music)
 	effects = _cfg.get_value("sound", "effects", effects)
@@ -147,6 +149,7 @@ static func save() -> void:
 	if _cfg.has_section_key("display", "max_fps"):
 		_cfg.erase_section_key("display", "max_fps")
 	_cfg.set_value("display", "msaa", msaa)
+	_cfg.set_value("display", "hd_cars", hd_cars)
 	_cfg.set_value("sound", "master", master)
 	_cfg.set_value("sound", "music", music)
 	_cfg.set_value("sound", "effects", effects)
@@ -195,6 +198,7 @@ static func reset_to_defaults(controls_only := false) -> void:
 	window_size = Vector2i(1600, 900)
 	vsync = true
 	msaa = 1
+	hd_cars = true
 	master = 10
 	music = 7
 	effects = 7

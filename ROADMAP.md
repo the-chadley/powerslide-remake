@@ -37,7 +37,7 @@ Still open from the original:
 | 2.3 | Particle effects | Tyre smoke, dust on dirt, snow spray, sparks on scrapes, exhaust, and weather on some tracks. The physics already knows each wheel's surface. |
 | 2.4 | Cockpit view | A camera inside each car with a modelled dash: working rev needle, speed, gear, lap and position, and no HUD overlay. Start with one cockpit per car class. Placeholder interiors on the original models can come before the HD cars. |
 | 2.5 | Car damage and dirt | Optional. Dirt and snow building up on the paint, scrapes and bent panels. |
-| 2.6 | HD cars | New models with proper materials, one car at a time, matching the original shape and physics points. |
+| 2.6 | HD cars | New models with proper materials, one car at a time, matching the original shape and physics points. Started: the pipeline is in place and the Pickup is done, built by script in Blender. Options > Display > Car models switches back to the originals. See [docs/hd_cars.md](docs/hd_cars.md). |
 | 2.7 | HD tracks | Tracks rebuilt over the original layout with new scenery. The biggest job on the roadmap. |
 | 2.8 | Audio touch-ups | A sound mixer, reverb in tunnels, and perhaps better engine loops. |
 

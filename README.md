@@ -37,6 +37,7 @@ godot --headless --path . --script res://tests/fox_test.gd     # Fox and Hounds 
 godot --headless --path . --script res://tests/unlocks_test.gd # the optional original unlocks
 godot --headless --path . --script res://tests/net_test.gd     # two copies race and play Fox and Hounds over the network
 godot --headless --path . --script res://tests/fmv_test.gd     # the original's videos convert and play
+godot --headless --path . --script res://tests/hd_car_test.gd  # HD car models: layout, wheel places, paint
 ```
 
 Menus: left/right (d-pad or stick, which step one card at a time and repeat when held) to choose, Enter (controller A) to pick, Esc (controller B) to go back, and up/down on the track screen to change the laps. In a race, Esc or controller Start pauses everything and opens Resume, Restart race, Options and Quit to main menu; Start, Esc or B resumes. Switching away from the window pauses too. Enter or A on the results board goes back to the menus.
@@ -53,7 +54,7 @@ Videos: the original's FMVs (the Ratbag logo and intro at start-up, the trophy f
 
 Records: each track keeps the original's table of the 12 best laps, starting with its own made-up drivers and times from `hiscores.str`. As in the original, a finished race (or time trial) enters your best lap under your name (Options > Game), supercars don't count, and night Speedway shares Speedway's table. The remake also keeps your best lap on each track in each car and your best race time for each number of laps, and shows them on the track and car screens. Saved to `user://save.cfg`, next to the settings.
 
-Options (main menu or pause menu): Game (your name, manual or automatic gears, starting camera, pause on focus loss), Display (windowed, borderless or exclusive fullscreen, window size, V-sync, anti-aliasing; the game is locked to 60 fps, the physics rate), Sound (master, music and effects volume, music in races, and which of the original's tunes plays), HUD (style and see-through look) and Controls (one key and one controller input per driving action, rebindable, plus the stick dead zone). LB / RB or Page Up / Down switch tabs. Settings are saved to `user://settings.cfg` (on Windows `%APPDATA%/Godot/app_userdata/Powerslide Remake/settings.cfg`); F1, F2, M and the view key change and save them in a race too.
+Options (main menu or pause menu): Game (your name, manual or automatic gears, starting camera, pause on focus loss), Display (windowed, borderless or exclusive fullscreen, window size, V-sync, anti-aliasing, HD or Classic car models; the game is locked to 60 fps, the physics rate), Sound (master, music and effects volume, music in races, and which of the original's tunes plays), HUD (style and see-through look) and Controls (one key and one controller input per driving action, rebindable, plus the stick dead zone). LB / RB or Page Up / Down switch tabs. Settings are saved to `user://settings.cfg` (on Windows `%APPDATA%/Godot/app_userdata/Powerslide Remake/settings.cfg`); F1, F2, M and the view key change and save them in a race too.
 
 Driving (default keys, all rebindable in Options > Controls): arrow keys steer, accelerate and brake, Space is the handbrake, A/Z change gear (automatic box: Z twice for reverse), R restarts the race, T puts you back on track. V cycles the original's four views (bumper, chase low, chase, chase close). F toggles a free camera (right mouse to look, WASD to move). M turns the music on or off. F1 cycles the HUD: modern, the original dash in every view, or off. F2 switches the modern HUD between see-through (the default) and solid. Tab shows the track and car menu, which hides itself when the lights go green. After the finish, Enter (controller A) brings up the results straight away.
 
@@ -70,7 +71,8 @@ Crash recovery (a modern extra, not in the original): a car that stays upside do
 
 - `scripts/formats/` readers for the original file formats: `.pf` archives, `.de2` meshes, `.tex` textures, `.str` settings
 - `scripts/track/` builds a Godot mesh for a track, reads the start grid, plus the viewer
-- `scripts/car/` builds a car (body, four wheels, driver paint job)
+- `scripts/car/` builds a car (body, four wheels, driver paint job), from the original or from an HD model in `assets/cars/` (see [docs/hd_cars.md](docs/hd_cars.md))
+- `tools/blender/` Blender scripts that build the HD car models
 - `scripts/race/` the championship (`championship.gd`), laps, positions and the finish: the track's lap line (`laptrack.lpf`), each car's lap counter and times, the running order and the results
 - `scripts/core/fmv.gd`, `scripts/menu/fmv_player.gd` the original's videos (converted with FFmpeg, played full screen)
 - `scripts/menu/loading_screen.gd` the original's loading screen (layout from dm999's UIBackground); `scripts/menu/prompts.gd` button prompts for the last device used
