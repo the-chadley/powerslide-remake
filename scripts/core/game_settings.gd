@@ -7,8 +7,9 @@ extends RefCounted
 ## Sections and keys:
 ##   [game]     player_name, transmission, camera, pause_on_focus_loss, original_unlocks,
 ##              intro_videos
-##   [video]    ffmpeg (optional path to ffmpeg, for the original's videos)
-##   [display]  window_mode, window_size, vsync, msaa, hd_cars
+##   [video]    ffmpeg (optional path to ffmpeg, for the original's videos),
+##              upscaler (optional path to realesrgan-ncnn-vulkan, for car textures)
+##   [display]  window_mode, window_size, vsync, msaa, car_models
 ##   [sound]    master, music, effects (0-10, as the original's sliders),
 ##              race_music, music_choice
 ##   [hud]      style, glass
@@ -51,6 +52,7 @@ const WINDOW_SIZES := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 
 ## screen and could crash the driver).
 const FPS := 60
 const MSAA := ["Off", "2x", "4x", "8x"]
+const CAR_MODELS := ["Enhanced", "Classic"]
 const HUD_STYLES := ["Modern", "Original dash", "Off"]
 const CAMERAS := ["Bumper", "Chase low", "Chase", "Chase close"]
 ## The original's music list (powerslide.str "english music tracks"):
@@ -73,6 +75,7 @@ static var intro_videos := true
 static var install_dir := ""
 ## FFmpeg, if it isn't on PATH or from winget (for the original's videos).
 static var ffmpeg_path := ""
+static var upscaler_path := ""
 ## Multiplayer: the last address joined, and your car and driver there.
 static var net_address := ""
 static var net_car := "feral max"
@@ -81,7 +84,7 @@ static var window_mode := 0
 static var window_size := Vector2i(1600, 900)
 static var vsync := true
 static var msaa := 1
-static var hd_cars := true            # HD car models where the remake has them
+static var car_models := 0            # CAR_MODELS: Enhanced or Classic
 static var master := 10
 static var music := 7                 # the original's defaults: 7 of 10
 static var effects := 7
@@ -107,6 +110,7 @@ static func ensure_loaded() -> void:
 	intro_videos = _cfg.get_value("game", "intro_videos", intro_videos)
 	install_dir = _cfg.get_value("game", "install_dir", install_dir)
 	ffmpeg_path = _cfg.get_value("video", "ffmpeg", ffmpeg_path)
+	upscaler_path = _cfg.get_value("video", "upscaler", upscaler_path)
 	net_address = _cfg.get_value("net", "address", net_address)
 	net_car = _cfg.get_value("net", "car", net_car)
 	net_driver = _cfg.get_value("net", "driver", net_driver)
@@ -114,7 +118,7 @@ static func ensure_loaded() -> void:
 	window_size = _cfg.get_value("display", "window_size", window_size)
 	vsync = _cfg.get_value("display", "vsync", vsync)
 	msaa = _cfg.get_value("display", "msaa", msaa)
-	hd_cars = _cfg.get_value("display", "hd_cars", hd_cars)
+	car_models = _cfg.get_value("display", "car_models", car_models)
 	master = _cfg.get_value("sound", "master", master)
 	music = _cfg.get_value("sound", "music", music)
 	effects = _cfg.get_value("sound", "effects", effects)
@@ -140,6 +144,8 @@ static func save() -> void:
 		_cfg.set_value("game", "install_dir", install_dir)
 	if ffmpeg_path != "":
 		_cfg.set_value("video", "ffmpeg", ffmpeg_path)
+	if upscaler_path != "":
+		_cfg.set_value("video", "upscaler", upscaler_path)
 	_cfg.set_value("net", "address", net_address)
 	_cfg.set_value("net", "car", net_car)
 	_cfg.set_value("net", "driver", net_driver)
@@ -149,7 +155,7 @@ static func save() -> void:
 	if _cfg.has_section_key("display", "max_fps"):
 		_cfg.erase_section_key("display", "max_fps")
 	_cfg.set_value("display", "msaa", msaa)
-	_cfg.set_value("display", "hd_cars", hd_cars)
+	_cfg.set_value("display", "car_models", car_models)
 	_cfg.set_value("sound", "master", master)
 	_cfg.set_value("sound", "music", music)
 	_cfg.set_value("sound", "effects", effects)
@@ -198,7 +204,7 @@ static func reset_to_defaults(controls_only := false) -> void:
 	window_size = Vector2i(1600, 900)
 	vsync = true
 	msaa = 1
-	hd_cars = true
+	car_models = 0
 	master = 10
 	music = 7
 	effects = 7

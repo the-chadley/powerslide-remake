@@ -1,7 +1,0 @@
-{
-	"default": {"paint": "#9e8052", "accent": "#1a1a1c"},
-	"base": {"paint": "#9e8052", "accent": "#1a1a1c"},
-	"chuck": {"paint": "#a88f62", "accent": "#2c4d9c"},
-	"driverx": {"paint": "#17171a", "accent": "#b3180f"},
-	"punch": {"paint": "#4a2d78", "accent": "#c4211a"}
-}

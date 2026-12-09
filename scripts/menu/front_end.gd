@@ -176,13 +176,15 @@ func _ready() -> void:
 	if clips.is_empty():
 		_start_music()
 		Fmv.prepare_all()
+		CarEnhancer.prepare_all()
 	else:
 		_menu_input.enabled = false
 		var player := FmvPlayer.play(self, clips)
 		player.finished.connect(func() -> void:
 			_menu_input.enabled = not (_options.visible or _net_menu.visible)
 			_start_music()
-			Fmv.prepare_all())
+			Fmv.prepare_all()
+			CarEnhancer.prepare_all())
 
 
 func _start_music() -> void:

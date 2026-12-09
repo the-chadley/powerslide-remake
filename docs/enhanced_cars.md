@@ -1,0 +1,33 @@
+# Enhanced cars
+
+Options > Display > Car models: **Enhanced** (the default) or **Classic**.
+
+Enhanced draws every original car, in its exact original shape, with modern
+shading. Everything is made on the player's machine from their own install;
+nothing taken from the original files is stored in this repository.
+
+| Part | What happens (`scripts/car/car_enhancer.gd`) |
+|---|---|
+| Shape | The original triangles, unchanged, with normals smoothed across edges flatter than 50 degrees. Curved panels shade smoothly and creases stay sharp. Wheel places and physics are untouched, and the node layout (`Body`, `Wheel0`..`Wheel3`) is the same as Classic. |
+| Paint | Each driver's 256x256 paint job upscaled 4x to 1024x1024: an AI upscale with Real-ESRGAN when it's installed, otherwise Lanczos with sharpening. |
+| Relief | A normal map made from the paint job's brightness, so panel lines, rivets and grilles catch the light. |
+| Material | `scripts/car/car_paint.gdshader`: bare-metal areas shine, dark grime is matt, painted panels get a clear coat, plus fine procedural grain and scratches. |
+
+## Real-ESRGAN (optional)
+
+[Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) (BSD 3-clause) gives much
+sharper paint than the plain upscale. Download `realesrgan-ncnn-vulkan` for
+your platform from its releases page and either put its folder on PATH, unzip
+it to `%APPDATA%/Godot/app_userdata/Powerslide Remake/tools/realesrgan/`, or
+set `[video] upscaler=<path to realesrgan-ncnn-vulkan(.exe)>` in settings.cfg.
+
+The menus then upscale every paint job in the background, once, into
+`%APPDATA%/Godot/app_userdata/Powerslide Remake/hd_cars/` (about a second each
+on a graphics card). A race never waits for it: paint jobs not done yet use
+the plain upscale until the next race.
+
+## Test
+
+```
+godot --headless --path . --script res://tests/enhanced_car_test.gd
+```
