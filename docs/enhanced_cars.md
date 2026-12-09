@@ -39,3 +39,26 @@ godot --headless --path . --script res://tests/enhanced_car_test.gd
 ```
 godot --path . --script res://tools/car_showroom.gd -- --car=mustang --skin=pepper --out=/tmp/mustang
 ```
+
+## Rebuilt cars
+
+A car can also have a new, original model in `assets/cars/<folder>/`:
+`<folder>.glb` with meshes `Body`, `WheelFront` and `WheelRear`, plus
+`skins.json` giving each driver's `paint` and `accent` colours. With Car
+models set to Enhanced, CarBuilder uses it in place of the smoothed original.
+The body keeps the original's centre of gravity as its origin, the wheel nodes
+stay at the original's places, and the wheel models are scaled to the radius
+in params.str.
+
+The Pickup is the first (pilot). It is built entirely by a Blender script that
+matches the original's measured proportions and features but copies no mesh
+or texture:
+
+```
+blender -b -P tools/blender/build_pickup.py            # writes assets/cars/pickup/pickup.glb
+PS_NO_BAKE=1 blender -b -P tools/blender/build_pickup.py  # skip the wear bake (quicker)
+```
+
+The script bakes a 2048x2048 wear map (ambient occlusion, crease grime, mud
+and streaks) into the body's materials. The body is about 60k triangles and
+each wheel about 12k.
