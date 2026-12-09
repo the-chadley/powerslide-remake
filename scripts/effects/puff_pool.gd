@@ -26,7 +26,7 @@ void vertex() {
 	vec3 v0 = MODEL_MATRIX[0].xyz;
 	vec3 c1 = MODEL_MATRIX[1].xyz;
 	vec3 prm = MODEL_MATRIX[2].xyz;
-	float t = now - INSTANCE_CUSTOM.x;
+	float t = max(now - INSTANCE_CUSTOM.x, 0.0);
 	float life = max(INSTANCE_CUSTOM.y, 0.001);
 	float a = t / life;
 	float k = max(prm.x, 0.01);
@@ -44,6 +44,11 @@ void vertex() {
 	vec3 up = INV_VIEW_MATRIX[1].xyz;
 	vec3 world = p + (right * q.x + up * q.y) * size;
 	POSITION = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(world, 1.0));
+	// Dead or broken puffs: put every corner outside the view so the GPU
+	// drops the quad (no zero-area or NaN triangles reach the rasteriser).
+	if (size <= 0.0 || any(isnan(world)) || any(isinf(world))) {
+		POSITION = vec4(2.0, 2.0, 2.0, 1.0);
+	}
 	float fade = smoothstep(0.0, 0.06, ac) * (1.0 - ac) * (1.0 - ac);
 	v_col = vec4(mix(COLOR.rgb, c1, ac), COLOR.a * fade);
 	v_seed = prm.z * 40.0;
@@ -98,6 +103,8 @@ func _init(count: int) -> void:
 ## gravity is how fast it falls (negative rises); drag slows it (per second).
 func emit(pos: Vector3, vel: Vector3, color_start: Color, color_end: Color,
 		life: float, size_start: float, size_end: float, drag: float, gravity: float) -> void:
+	if not (pos.is_finite() and vel.is_finite()) or life <= 0.0:
+		return
 	var b := Basis(vel, Vector3(color_end.r, color_end.g, color_end.b),
 		Vector3(drag, gravity, _rng.randf()))
 	multimesh.set_instance_transform(_next, Transform3D(b, pos))

@@ -69,6 +69,8 @@ func _init(count: int, life := 25.0) -> void:
 ## Lays a strip from a to b (world space) on a surface with this normal.
 ## lift raises it off the track to stop it flickering into the surface.
 func add(a: Vector3, b: Vector3, normal: Vector3, width: float, color: Color, lift: float) -> void:
+	if not (a.is_finite() and b.is_finite() and normal.is_finite()):
+		return
 	var along := b - a
 	var length := along.length()
 	if length < 0.0001:
