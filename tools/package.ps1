@@ -8,12 +8,13 @@ param([switch]$Mac, [string]$Godot = "")
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
+# The console build: the plain one returns at once and exports in the background.
 if ($Godot -eq "") {
-    $cmd = Get-Command godot -ErrorAction SilentlyContinue
-    if ($cmd) { $Godot = $cmd.Source }
-    else {
-        $Godot = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Recurse -Filter "Godot_v4.7*_win64_console.exe" |
-            Select-Object -First 1 -ExpandProperty FullName
+    $Godot = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Recurse -Filter "Godot_v4.7*_win64_console.exe" -ErrorAction SilentlyContinue |
+        Select-Object -First 1 -ExpandProperty FullName
+    if (-not $Godot) {
+        $cmd = Get-Command godot -ErrorAction SilentlyContinue
+        if ($cmd) { $Godot = $cmd.Source }
     }
 }
 if (-not $Godot) { throw "Godot not found: pass -Godot <path to Godot_v4.7.2-stable_win64_console.exe>" }
@@ -36,7 +37,8 @@ foreach ($t in $targets) {
     if (Test-Path $out) { Remove-Item -Recurse -Force $out }
     New-Item -ItemType Directory -Force $out | Out-Null
     Write-Host "Exporting $($t.Preset)..."
-    & $Godot --headless --path $root --export-release $t.Preset (Join-Path $out $t.File)
+    & $Godot --headless --path $root --export-release $t.Preset (Join-Path $out $t.File) 2>&1 |
+        Where-Object { $_ -match "ERROR|WARNING" } | ForEach-Object { Write-Host "  $_" }
     if (-not (Test-Path (Join-Path $out $t.File))) { throw "Export failed: $($t.Preset)" }
     Copy-Item (Join-Path $root "TESTING.md") $out
     $zip = Join-Path $dist $t.Zip
