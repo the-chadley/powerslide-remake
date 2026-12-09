@@ -74,6 +74,8 @@ var world: PhysicsWorld
 var player: PhysicsVehicle
 var car_nodes: Array[Node3D] = []
 var audio: RaceAudio
+## Dust, snow spray, tyre smoke, skid marks and exhaust (cosmetic only).
+var effects: RaceEffects
 var lap_track: LapTrack
 var race: RaceProgress
 var race_hud: RaceHud
@@ -158,6 +160,8 @@ func _ready() -> void:
 
 	audio = RaceAudio.new(game.data)
 	add_child(audio)
+	effects = RaceEffects.new(GameSettings.effects_quality as RaceEffects.Quality)
+	add_child(effects)
 	tracks = game.list_tracks()
 	cars = game.list_cars()
 	drivers = game.list_drivers()
@@ -542,6 +546,7 @@ func _build_grid() -> void:
 	_physics_steps = 0
 	race_cam.reset()
 	audio.setup_race(world.vehicles, car_nodes, car_folders, player, collision.terrains)
+	effects.setup(world.vehicles, collision, PartGraph.load_track(game.data, folder))
 	_play_music()
 	_player_folder = car_folders[_player_index] if player and _player_index < car_folders.size() else ""
 	if player:
@@ -676,6 +681,7 @@ func _physics_process(_delta: float) -> void:
 				_recovery_note = "Back on track (%s)" % player.recovery.reset_reason
 				_recovery_note_until = Time.get_ticks_msec() + 2000
 	_update_race_camera()
+	effects.step(_cam_cur.origin if _camera_mode == "chase" else camera.global_position)
 
 
 # --- Controls ---------------------------------------------------------------
@@ -746,6 +752,7 @@ func _open_pause() -> void:
 func _apply_settings() -> void:
 	hud_mode = GameSettings.hud_style
 	modern_hud.glass = GameSettings.glass
+	effects.quality = GameSettings.effects_quality as RaceEffects.Quality
 	audio.music_on = GameSettings.race_music
 	_play_music()
 	if player and player.ai == null:

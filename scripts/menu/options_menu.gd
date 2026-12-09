@@ -137,6 +137,9 @@ func _build() -> void:
 					GameSettings.msaa = i
 					_apply_display(),
 				"Smooths the edges of the cars and tracks (MSAA).")
+			_choice("Effects", RaceEffects.QUALITY_NAMES, func() -> int: return GameSettings.effects_quality,
+				func(i: int) -> void: GameSettings.effects_quality = i,
+				"Dust, snow spray, tyre smoke, skid marks and exhaust. Low draws fewer.")
 		2:
 			_slider("Master volume", func() -> int: return GameSettings.master, func(v: int) -> void: GameSettings.master = v)
 			_slider("Music volume", func() -> int: return GameSettings.music, func(v: int) -> void: GameSettings.music = v)

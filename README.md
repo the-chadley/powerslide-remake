@@ -37,6 +37,7 @@ godot --headless --path . --script res://tests/fox_test.gd     # Fox and Hounds 
 godot --headless --path . --script res://tests/unlocks_test.gd # the optional original unlocks
 godot --headless --path . --script res://tests/net_test.gd     # two copies race and play Fox and Hounds over the network
 godot --headless --path . --script res://tests/fmv_test.gd     # the original's videos convert and play
+godot --headless --path . --script res://tests/effects_test.gd # dust, snow, smoke and skid marks; never touch the physics
 ```
 
 Menus: left/right (d-pad or stick, which step one card at a time and repeat when held) to choose, Enter (controller A) to pick, Esc (controller B) to go back, and up/down on the track screen to change the laps. In a race, Esc or controller Start pauses everything and opens Resume, Restart race, Options and Quit to main menu; Start, Esc or B resumes. Switching away from the window pauses too. Enter or A on the results board goes back to the menus.
