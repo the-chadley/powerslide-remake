@@ -9,9 +9,8 @@ extends Control
 ##   right screen   lap, lap time (the last lap's for 3 s after the line), best
 ## Coloured with the car's own ModernHud theme.
 ##
-## Pictures live with the HD car models, in hd_cars/<car>/cockpit.png (the
-## windows transparent) with cockpit.json saying where the instruments are,
-## as fractions of the picture:
+## Pictures are assets/cockpits/<car>.webp (the windows transparent), with
+## <car>.json saying where the instruments are, as fractions of the picture:
 ##   dial   [centre x, centre y, radius (of the height)]
 ##   left, right, gear   [x, y, width, height]
 ##   pitch  how far to tip the view down so the road clears the dashboard
@@ -56,16 +55,14 @@ static func load_cockpit(car_folder: String) -> Dictionary:
 	if _cache.has(key):
 		return _cache[key]
 	var out := {}
-	var dir := HdCars.folder().path_join(key)
-	if key != "" and HdCars.folder() != "" and FileAccess.file_exists(dir.path_join("cockpit.png")):
-		var img := Image.load_from_file(dir.path_join("cockpit.png"))
-		var spots = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("cockpit.json")))
-		if img and spots is Dictionary:
-			img.fix_alpha_edges()
-			img.generate_mipmaps()
-			out = {"picture": ImageTexture.create_from_image(img), "spots": spots}
+	var path := "res://assets/cockpits/%s" % key.replace(" ", "_")
+	if key != "" and ResourceLoader.exists(path + ".webp"):
+		var picture := load(path + ".webp") as Texture2D
+		var spots = JSON.parse_string(FileAccess.get_file_as_string(path + ".json"))
+		if picture and spots is Dictionary:
+			out = {"picture": picture, "spots": spots}
 		else:
-			push_warning("Could not read the cockpit in " + dir)
+			push_warning("Could not read the cockpit " + path)
 	_cache[key] = out
 	return out
 

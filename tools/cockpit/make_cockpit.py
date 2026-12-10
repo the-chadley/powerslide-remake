@@ -1,8 +1,9 @@
 """Turns generated cockpit pictures (green-screen windows) into the game's
-cockpit overlays: hd_cars/<car>/cockpit.png, see-through where it was green,
-and cockpit.json saying where the instruments are (scripts/hud/cockpit_hud.gd).
+cockpit overlays: <car>.webp, see-through where it was green, and <car>.json
+saying where the instruments are (scripts/hud/cockpit_hud.gd). The finished
+ones are in assets/cockpits.
 
-    python make_cockpit.py <pictures folder> <hd_cars folder>
+    python make_cockpit.py <pictures folder> <output folder>
 
 Pictures are <car without spaces>_gemini.jpg. cockpits.json, beside this
 script, gives each one's instruments in picture pixels (dial: centre x, y,
@@ -46,20 +47,20 @@ def make(src: Path, dst: Path, spec: dict) -> None:
     b = spec["bottom"]
     x0, cw, ch = w * (1 - b) / 2, w * b, h * b
     img = img.resize(SIZE, Image.LANCZOS, box=(x0, 0, x0 + cw, ch))
-    key(img).save(dst / "cockpit.png", optimize=True)
+    key(img).save(dst.with_suffix(".webp"), quality=90, method=6, alpha_quality=100)
     cx, cy, r = spec["dial"]
     out = {"dial": [(cx - x0) / cw, cy / ch, r / ch], "pitch": PITCH}
     for k in ("left", "right", "gear"):
         l, t, rt, bt = spec[k]
         out[k] = [(l - x0) / cw, t / ch, (rt - l) / cw, (bt - t) / ch]
-    (dst / "cockpit.json").write_text(json.dumps(out, indent=1))
+    dst.with_suffix(".json").write_text(json.dumps(out, indent=1))
 
 
 if __name__ == "__main__":
-    pictures, hd_cars = Path(sys.argv[1]), Path(sys.argv[2])
+    pictures, out = Path(sys.argv[1]), Path(sys.argv[2])
     specs = json.loads(Path(__file__).with_name("cockpits.json").read_text())
     for car, spec in specs.items():
         src = pictures / (car.replace(" ", "") + "_gemini.jpg")
         if src.exists():
-            make(src, hd_cars / car, spec)
+            make(src, out / car.replace(" ", "_"), spec)
             print(car)
