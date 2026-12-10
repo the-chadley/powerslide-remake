@@ -434,7 +434,7 @@ func _load_track() -> void:
 	lap_track = LapTrack.load(game.data, t.folder)
 	_finish_cam = game.settings.get_vector3(t.section, "finish camera pos")
 	_load_step(0.75)
-	lighting.apply(current_track, track_builder.faithful_lighting)
+	lighting.apply(current_track, track_builder.faithful_lighting, t.section)
 	_build_grid()
 	_load_step(0.95)
 
