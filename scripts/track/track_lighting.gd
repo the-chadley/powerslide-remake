@@ -134,6 +134,17 @@ func set_quality(q: int) -> void:
 	_refresh()
 
 
+## The track's materials that can show tyre ruts.
+func rut_materials() -> Array[ShaderMaterial]:
+	var out: Array[ShaderMaterial] = []
+	if _track and _baked:
+		for s in _track.mesh.get_surface_count():
+			var m := _track.get_surface_override_material(s) as ShaderMaterial
+			if m and m.get_shader_parameter("has_splat"):
+				out.append(m)
+	return out
+
+
 func set_detail(d: int) -> void:
 	detail = d as TrackDetail.Quality
 	_refresh()

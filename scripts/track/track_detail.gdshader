@@ -45,6 +45,14 @@ uniform vec3 sky_color : source_color = vec3(0.5, 0.6, 0.75);
 uniform float sun_share = 0.65;
 uniform int parallax_steps = 12;
 uniform float parallax_range = 140.0;
+// Ruts from the cars' tyres (see tyre_tracks.gd).
+uniform sampler2DArray tracks_tex : filter_linear, repeat_disable;
+uniform bool has_tracks = false;
+uniform ivec2 tracks_origin = ivec2(0);
+const float TRACK_TILE = 64.0;
+const int TRACK_WINDOW = 6;
+// Depth of the deepest rut, in world units.
+const float TRACK_DEPTH = 0.75;
 
 varying vec3 wpos;
 varying vec3 wnormal;
@@ -64,14 +72,32 @@ void vertex() {
 	wnormal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 }
 
+// The tyre ruts at a spot: -1 (deepest) to 0 (untouched) to about 0.5 (ridge).
+float ruts(vec2 p) {
+	ivec2 t = ivec2(floor(p / TRACK_TILE));
+	ivec2 r = t - tracks_origin;
+	if (r.x < 0 || r.y < 0 || r.x >= TRACK_WINDOW || r.y >= TRACK_WINDOW) {
+		return 0.0;
+	}
+	ivec2 m = t - TRACK_WINDOW * ivec2(floor(vec2(t) / float(TRACK_WINDOW)));
+	float v = textureLod(tracks_tex, vec3(fract(p / TRACK_TILE), float(m.y * TRACK_WINDOW + m.x)), 0.0).r;
+	return (v * 255.0 - 128.0) / 127.0;
+}
+
 // Height (0 to 1 of `depth`) of the blended ground at a spot, seen from above.
-float ground_height(vec2 p, vec2 dx, vec2 dy, vec4 w, ivec4 ids, float depth) {
+float ground_height(vec2 p, vec2 dx, vec2 dy, vec4 w, ivec4 ids, float depth, float rut_depth) {
 	float h = 0.0;
 	for (int i = 0; i < 4; i++) {
 		if (w[i] > 0.08 && ids[i] >= 0) {
 			vec4 lp = layer_params[ids[i]];
 			h += w[i] * textureGrad(detail_tex, vec3(p / lp.x, float(ids[i])), dx / lp.x, dy / lp.x).a * lp.y;
 		}
+	}
+	if (rut_depth > 0.0) {
+		// A rut presses the ground's own bumps flat.
+		float r = ruts(p);
+		h = h * (1.0 + 0.8 * min(r, 0.0)) + (1.0 + r) * rut_depth;
+		h = min(h, depth);
 	}
 	return h / depth;
 }
@@ -140,6 +166,7 @@ void fragment() {
 
 		// Parallax on the ground near the camera.
 		vec2 p = wpos.xz;
+		float rut_depth = has_tracks && tri.y > 0.5 && dist < 190.0 ? TRACK_DEPTH : 0.0;
 		float near = 1.0 - smoothstep(parallax_range * 0.5, parallax_range, dist);
 		float vn = dot(V, N);
 		if (near > 0.01 && tri.y > 0.6 && vn > 0.04 && parallax_steps > 0) {
@@ -149,6 +176,7 @@ void fragment() {
 					depth += w[i] * layer_params[ids[i]].y;
 				}
 			}
+			depth += rut_depth;
 			vec3 vt = (V - N * vn) / max(vn, 0.16);
 			vec2 slide = -vt.xz * depth * near;
 			float step_h = 1.0 / float(parallax_steps);
@@ -158,7 +186,7 @@ void fragment() {
 			float prev_h = 1.0;
 			float at = 1.0;
 			for (int k = 0; k <= parallax_steps; k++) {
-				float h = ground_height(p + slide * (1.0 - layer_h), ddx.xz, ddy.xz, w, ids, depth);
+				float h = ground_height(p + slide * (1.0 - layer_h), ddx.xz, ddy.xz, w, ids, depth, rut_depth);
 				float gap = h - layer_h;
 				if (gap >= 0.0) {
 					at = mix(layer_h, prev_h, clamp(gap / max(gap - prev_gap, 0.0001), 0.0, 1.0));
@@ -174,11 +202,11 @@ void fragment() {
 			float sn = dot(S, N);
 			if (sn > 0.05) {
 				vec3 st = (S - N * sn) / max(sn, 0.2);
-				float here = ground_height(p, ddx.xz, ddy.xz, w, ids, depth);
+				float here = ground_height(p, ddx.xz, ddy.xz, w, ids, depth, rut_depth);
 				float block = 0.0;
 				for (int k = 1; k <= 4; k++) {
 					float up = float(k) * 0.14;
-					float h = ground_height(p + st.xz * depth * up, ddx.xz, ddy.xz, w, ids, depth);
+					float h = ground_height(p + st.xz * depth * up, ddx.xz, ddy.xz, w, ids, depth, rut_depth);
 					block = max(block, h - here - up);
 				}
 				shade *= 1.0 - clamp(block * 4.0, 0.0, 0.55) * near * sun_share;
@@ -216,6 +244,17 @@ void fragment() {
 				rough += nr.z;
 			}
 		}
+		float rut = 0.0;
+		if (rut_depth > 0.0) {
+			float far = 1.0 - smoothstep(120.0, 185.0, dist);
+			rut = ruts(p) * far;
+			vec2 slope = vec2(ruts(p + vec2(0.35, 0.0)) - ruts(p - vec2(0.35, 0.0)),
+					ruts(p + vec2(0.0, 0.35)) - ruts(p - vec2(0.0, 0.35))) / 0.7 * TRACK_DEPTH * far;
+			wn *= 1.0 + 0.6 * min(rut, 0.0);
+			wn += vec3(-slope.x, 0.0, -slope.y);
+			// Pressed ground is darker, turned-up ground a little lighter.
+			shade *= 1.0 + (rut < 0.0 ? 0.22 : 0.12) * rut;
+		}
 		detail = mix(vec3(1.0), det.rgb * 2.0, detail_strength);
 		// Hollows are a little darker than crests.
 		shade *= mix(1.0, 0.8 + 0.4 * det.a, 0.6 * (1.0 - smoothstep(60.0, 400.0, dist)));
@@ -248,7 +287,7 @@ void fragment() {
 	// Snow lets light through: softer shade, and blue in it.
 	float sn_w = clamp(snowish, 0.0, 1.0);
 	float r_s = mix(relief * shade, 1.0 + (relief * shade - 1.0) * 0.9, sn_w);
-	vec3 rel = mix(vec3(r_s), pow(vec3(r_s), vec3(1.15, 1.0, 0.8)), sn_w);
+	vec3 rel = mix(vec3(r_s), pow(vec3(r_s), vec3(1.1, 1.0, 0.88)), sn_w);
 	vec3 c = base * detail * baked * rel;
 
 	// Glint: the sun on gloss, and the sky at a low angle. The baked light

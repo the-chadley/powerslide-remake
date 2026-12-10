@@ -45,6 +45,8 @@ extends Node3D
 ##   --detail=<original|medium|high>  override Options > Display > Track detail
 ##   --camera=line:<0..1>    a fixed camera beside the racing line, this far
 ##                           round the lap (for comparison shots); no HUD or cars
+##   --look-back             before the screenshot, pause and look at the ground
+##                           your car has just driven over
 ##   --camera=tex:<name>     the same, in front of something with this texture
 
 const LOOK_SENSITIVITY := 0.003
@@ -83,6 +85,8 @@ var car_nodes: Array[Node3D] = []
 var audio: RaceAudio
 ## Dust, snow spray, tyre smoke, skid marks and exhaust (cosmetic only).
 var effects: RaceEffects
+## Stones and dry grass beside the track.
+var scatter := TrackScatter.new()
 var lap_track: LapTrack
 var race: RaceProgress
 var race_hud: RaceHud
@@ -171,6 +175,7 @@ func _ready() -> void:
 	add_child(audio)
 	effects = RaceEffects.new(GameSettings.effects_quality as RaceEffects.Quality)
 	add_child(effects)
+	add_child(scatter)
 	tracks = game.list_tracks()
 	cars = game.list_cars()
 	drivers = game.list_drivers()
@@ -451,6 +456,7 @@ func _load_track() -> void:
 	lighting.apply(current_track, track_builder.faithful_lighting, t.section)
 	_build_grid()
 	_load_step(0.95)
+	_build_scatter()
 
 	if _camera_mode == "chase":
 		race_cam.reset()
@@ -573,6 +579,7 @@ func _build_grid() -> void:
 	_physics_steps = 0
 	race_cam.reset()
 	audio.setup_race(world.vehicles, car_nodes, car_folders, player, collision.terrains)
+	effects.tracks.use_materials(lighting.rut_materials())
 	effects.setup(world.vehicles, collision, PartGraph.load_track(game.data, folder), game.data, folder)
 	_play_music()
 	_player_folder = car_folders[_player_index] if player and _player_index < car_folders.size() else ""
@@ -790,6 +797,32 @@ func _apply_settings() -> void:
 
 	if lighting.detail != _track_detail():
 		lighting.set_detail(_track_detail())
+	effects.tracks.use_materials(lighting.rut_materials())
+	scatter.visible = _scatter_wanted()
+
+
+func _scatter_wanted() -> bool:
+	return _track_detail() == TrackDetail.Quality.HIGH and _lighting_quality() != TrackLighting.Quality.CLASSIC \
+		and TrackDetail.supported()
+
+
+func _build_scatter() -> void:
+	scatter.visible = _scatter_wanted()
+	var folder: String = tracks[track_list.selected].folder
+	if not TrackDetail.has_track(folder) or not TrackDetail.supported():
+		scatter.build(null, folder, {}, PackedVector3Array())
+		return
+	var lines := PackedVector3Array()
+	for slot in 11:
+		var line := AIDriverData.load(game.data, folder, _difficulty, slot)
+		if line:
+			for i in line.line_pos.size():
+				# Points between, so there are no gaps in the line.
+				var a := line.line_pos[i]
+				var b := line.line_pos[(i + 1) % line.line_pos.size()]
+				for k in 4:
+					lines.append(Coords.position(a.lerp(b, k / 4.0)))
+	scatter.build(current_track, folder, lighting.info(), lines)
 
 
 func _track_detail() -> TrackDetail.Quality:
@@ -1303,7 +1336,17 @@ func _take_screenshot_and_quit() -> void:
 		await RenderingServer.frame_post_draw
 		if i >= 4:
 			ms += RenderingServer.viewport_get_measured_render_time_gpu(rid) / 30.0
-	print("GPU %.2f ms a frame" % ms)
+	print("GPU %.2f ms a frame, physics %.2f ms" % [ms, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0])
+	if OS.get_cmdline_user_args().has("--look-back"):
+		_camera_mode = "free"
+		get_tree().paused = true
+		$UI.visible = false
+		var car := car_nodes[_player_index]
+		camera.global_position = car.global_position - car.global_basis.z * 6.0 + Vector3.UP * 13.0
+		camera.look_at(car.global_position + car.global_basis.z * 45.0)
+		effects.puffs.visible = false
+		for i in 5:
+			await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(_screenshot_path)
 	print("Saved screenshot to ", _screenshot_path)
