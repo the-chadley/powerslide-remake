@@ -67,6 +67,11 @@ var _light_ref := 1.0
 var _light := Color.WHITE
 ## How often (in physics steps) each car looks up the light under it.
 const LIGHT_EVERY := 4
+## Ground at least this bright (against the track's open air) counts as
+## full light; darker ground darkens the effects in proportion.
+const LIGHT_FULL := 0.7
+## How much of the baked light's colour tints the effects.
+const LIGHT_TINT := 0.25
 ## Counters for tests: puffs emitted by kind.
 var counts := {"dust": 0, "smoke": 0, "exhaust": 0, "skid": 0}
 
@@ -318,8 +323,14 @@ func _car_light(v: PhysicsVehicle, st: Dictionary) -> Color:
 	var raw := _triangle_light(hit)
 	if raw.a <= 0.0:
 		return st.light   # a decal: it carries no baked light
-	var k := 1.0 / maxf(_light_ref, 0.05)
-	var now := Color(minf(raw.r * k, 1.0), minf(raw.g * k, 1.0), minf(raw.b * k, 1.0))
+	# Only shade darkens: anything from LIGHT_FULL of open-air brightness up
+	# keeps the surface's own colours. A little of the light's tint is kept
+	# (lamp-lit tunnels go warm) without turning sunny dust muddy.
+	var lum := maxf(raw.r, maxf(raw.g, raw.b)) / maxf(_light_ref, 0.05)
+	var level := clampf(lum / LIGHT_FULL, 0.0, 1.0)
+	var hue := Color(raw.r, raw.g, raw.b) / maxf(maxf(raw.r, maxf(raw.g, raw.b)), 0.001)
+	var tint := Color.WHITE.lerp(hue, LIGHT_TINT)
+	var now := Color(tint.r * level, tint.g * level, tint.b * level)
 	st.light = (st.light as Color).lerp(now, 0.6)
 	return st.light
 
