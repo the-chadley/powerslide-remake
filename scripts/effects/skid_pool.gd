@@ -16,6 +16,10 @@ uniform float life = 25.0;
 
 varying float v_alpha;
 
+vec3 to_linear(vec3 c) {
+	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
+
 void vertex() {
 	float age = now - INSTANCE_CUSTOM.x;
 	v_alpha = COLOR.a * clamp(1.0 - age / life, 0.0, 1.0) * step(0.0, age);
@@ -26,7 +30,7 @@ void fragment() {
 	float edge = 1.0 - across * across * across * across;
 	// Tread: faint lines along the mark.
 	float tread = 0.85 + 0.15 * sin(UV.x * 31.0);
-	ALBEDO = COLOR.rgb;
+	ALBEDO = to_linear(COLOR.rgb);
 	ALPHA = clamp(v_alpha * edge * tread, 0.0, 1.0);
 }
 """
@@ -53,8 +57,8 @@ func _init(count: int, life := 25.0) -> void:
 	_mat = ShaderMaterial.new()
 	_mat.shader = shader
 	_mat.set_shader_parameter("life", life)
-	# Draw after the track's own decals.
-	_mat.render_priority = 1
+	# Before the puffs (PuffPool), so smoke covers the marks.
+	_mat.render_priority = 0
 	plane.material = _mat
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D

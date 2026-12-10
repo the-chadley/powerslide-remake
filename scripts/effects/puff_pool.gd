@@ -19,6 +19,12 @@ render_mode unshaded, cull_disabled, depth_draw_never, blend_mix, shadows_disabl
 uniform float now;
 
 varying vec4 v_col;
+
+// Colours arrive as sRGB (like the track's baked vertex colours, which its
+// material converts too); the shader works in linear light.
+vec3 to_linear(vec3 c) {
+	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
 varying float v_seed;
 
 void vertex() {
@@ -50,7 +56,7 @@ void vertex() {
 		POSITION = vec4(2.0, 2.0, 2.0, 1.0);
 	}
 	float fade = smoothstep(0.0, 0.06, ac) * (1.0 - ac) * (1.0 - ac);
-	v_col = vec4(mix(COLOR.rgb, c1, ac), COLOR.a * fade);
+	v_col = vec4(mix(to_linear(COLOR.rgb), to_linear(c1), ac), COLOR.a * fade);
 	v_seed = prm.z * 40.0;
 }
 
@@ -87,6 +93,8 @@ func _init(count: int) -> void:
 	shader.code = SHADER
 	_mat = ShaderMaterial.new()
 	_mat.shader = shader
+	# After the skid marks, so marks never show through a cloud.
+	_mat.render_priority = 1
 	quad.material = _mat
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
