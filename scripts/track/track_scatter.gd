@@ -19,7 +19,9 @@ const GROUND := {
 const CLEAR := 45.0
 const REACH := 330.0
 const CHUNK := 260.0
-const SEE := 420.0
+## Nothing is drawn further off than this; see also the shader, which grows
+## each thing out of the ground with distance, so none of them pops in.
+const SEE := 1150.0
 const MOST := 40000
 
 const SHADER := """
@@ -32,6 +34,12 @@ uniform bool grass = false;
 varying vec3 wn;
 varying flat vec3 tint;
 void vertex() {
+	// Full size up close, then smaller with distance, until it is gone at
+	// about the size of a pixel: big things further off than small ones.
+	vec3 place = MODEL_MATRIX[3].xyz;
+	float size = max(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[2].xyz));
+	float gone = clamp(size * (grass ? 380.0 : 650.0), 450.0, 1100.0);
+	VERTEX *= 1.0 - smoothstep(gone * 0.4, gone, distance(place, MAIN_CAM_INV_VIEW_MATRIX[3].xyz));
 	wn = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	tint = INSTANCE_CUSTOM.rgb;
 	if (grass) {
@@ -164,8 +172,8 @@ func build(track: MeshInstance3D, folder: String, info: Dictionary, lines: Packe
 		node.set_meta("places", PackedVector3Array(items.map(func(e: Array) -> Vector3: return (e[0] as Transform3D).origin)))
 		node.material_override = mats[1 if key.z == 3 else 0]
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if key.z < 3 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.visibility_range_end = SEE
-		node.visibility_range_end_margin = 40.0
+		# (Measured to the middle of the chunk.)
+		node.visibility_range_end = SEE + CHUNK
 		add_child(node)
 	set_meta("count", total)
 

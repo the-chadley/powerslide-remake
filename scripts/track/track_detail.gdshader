@@ -49,8 +49,11 @@ uniform float parallax_range = 140.0;
 uniform sampler2DArray tracks_tex : filter_linear, repeat_disable;
 uniform bool has_tracks = false;
 uniform ivec2 tracks_origin = ivec2(0);
+// The same, four times coarser and further (tiles four times the size).
+uniform sampler2DArray far_tracks_tex : filter_linear, repeat_disable;
+uniform ivec2 far_tracks_origin = ivec2(0);
 const float TRACK_TILE = 64.0;
-const int TRACK_WINDOW = 6;
+const int TRACK_WINDOW = 16;
 // Depth of the deepest rut, in world units.
 const float TRACK_DEPTH = 0.75;
 
@@ -81,6 +84,19 @@ float ruts(vec2 p) {
 	}
 	ivec2 m = t - TRACK_WINDOW * ivec2(floor(vec2(t) / float(TRACK_WINDOW)));
 	float v = textureLod(tracks_tex, vec3(fract(p / TRACK_TILE), float(m.y * TRACK_WINDOW + m.x)), 0.0).r;
+	return (v * 255.0 - 128.0) / 127.0;
+}
+
+// The same from the coarse map.
+float far_ruts(vec2 p) {
+	float size = TRACK_TILE * 4.0;
+	ivec2 t = ivec2(floor(p / size));
+	ivec2 r = t - far_tracks_origin;
+	if (r.x < 0 || r.y < 0 || r.x >= TRACK_WINDOW || r.y >= TRACK_WINDOW) {
+		return 0.0;
+	}
+	ivec2 m = t - TRACK_WINDOW * ivec2(floor(vec2(t) / float(TRACK_WINDOW)));
+	float v = textureLod(far_tracks_tex, vec3(fract(p / size), float(m.y * TRACK_WINDOW + m.x)), 0.0).r;
 	return (v * 255.0 - 128.0) / 127.0;
 }
 
@@ -245,9 +261,11 @@ void fragment() {
 			}
 		}
 		float rut = 0.0;
-		if (rut_depth > 0.0) {
-			float far = 1.0 - smoothstep(120.0, 185.0, dist);
-			rut = ruts(p) * far;
+		if (has_tracks && tri.y > 0.5 && dist < 1700.0) {
+			// Close up, the fine map; further off it melts into the coarse one.
+			float far = 1.0 - smoothstep(280.0, 440.0, dist);
+			rut = far > 0.0 ? ruts(p) * far : 0.0;
+			rut += far < 1.0 ? far_ruts(wpos.xz) * (1.0 - far) * (1.0 - smoothstep(1000.0, 1700.0, dist)) : 0.0;
 			vec2 slope = vec2(ruts(p + vec2(0.35, 0.0)) - ruts(p - vec2(0.35, 0.0)),
 					ruts(p + vec2(0.0, 0.35)) - ruts(p - vec2(0.0, 0.35))) / 0.7 * TRACK_DEPTH * far;
 			wn *= 1.0 + 0.6 * min(rut, 0.0);

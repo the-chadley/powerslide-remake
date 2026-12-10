@@ -604,6 +604,7 @@ func _build_grid() -> void:
 	fox_hud.setup(fox, world.vehicles, _display_names(), _player_index)
 	_fox_marker.visible = fox != null
 	var me := _player_index if player else -1
+	modern_hud.show_map = not SOLO_TRACKS.has(_track_section.to_lower().trim_suffix(" parameters"))
 	var map_brain := AIDriverData.load(game.data, folder, _difficulty, 0)
 	modern_hud.setup(player, race, lap_track, names,
 		car_folders[me] if me >= 0 and me < car_folders.size() else "",
