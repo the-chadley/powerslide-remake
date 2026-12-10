@@ -6,16 +6,15 @@ You need your own copy of Powerslide ([Steam](https://store.steampowered.com/sea
 
 ## Original and remake
 
-The same moment in the same race.
+The same spots in the 1998 game and in the remake.
 
-| Original graphics | Remake |
+| 1998 | Remake |
 |---|---|
-| ![Desert, original](docs/screenshots/desert-original.jpg) | ![Desert, remake](docs/screenshots/desert-remake.jpg) |
-| ![Alpine, original](docs/screenshots/alpine-original.jpg) | ![Alpine, remake](docs/screenshots/alpine-remake.jpg) |
-| ![City, original](docs/screenshots/city-original.jpg) | ![City, remake](docs/screenshots/city-remake.jpg) |
-| ![In-car view, original](docs/screenshots/cockpit-original.jpg) | ![In-car view, remake](docs/screenshots/cockpit-remake.jpg) |
+| ![Desert, 1998](docs/screenshots/desert-original.jpg) | ![Desert, remake](docs/screenshots/desert-remake.jpg) |
+| ![Speedway, 1998](docs/screenshots/speedway-original.jpg) | ![Speedway, remake](docs/screenshots/speedway-remake.jpg) |
+| ![Dam, 1998](docs/screenshots/dam-original.jpg) | ![Dam, remake](docs/screenshots/dam-remake.jpg) |
 
-The original side was taken in the remake with all the new graphics turned off. The remake side also shows rebuilt cars and sharpened textures. Both are made from the original game's art, so they can't be shared here, and the download uses the original ones instead.
+The 1998 pictures are from [IGN's Powerslide video](https://www.youtube.com/watch?v=_HaVa1Se2Yk). The remake pictures also show rebuilt cars and sharpened textures. Those are made from the original game's art, so they can't be shared here, and the download uses the original ones instead.
 
 ## What's new
 
