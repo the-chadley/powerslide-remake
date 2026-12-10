@@ -176,7 +176,7 @@ func _draw_gear(r: Rect2) -> void:
 func _draw_position(box: Rect2) -> void:
 	var race := _modern._race
 	var r := box.grow(-box.size.y * 0.08)
-	var has_map := _modern._map_points.size() > 1
+	var has_map := _modern.show_map and _modern._map_points.size() > 1
 	var words := r
 	if has_map:
 		words.size.x *= 0.54
