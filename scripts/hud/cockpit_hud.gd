@@ -106,7 +106,7 @@ func _text(r: Rect2, s: String, px: float, col: Color, align := HORIZONTAL_ALIGN
 	if w > r.size.x and w > 0.0:
 		fs = maxi(int(fs * r.size.x / w), 6)
 	var y := r.get_center().y + (_font.get_ascent(fs) - _font.get_descent(fs)) * 0.5
-	draw_string(_font, Vector2(r.position.x, y), s, align, r.size.x, fs, col)
+	draw_string(_font, Vector2(r.position.x, y), s, align, -1.0 if align == HORIZONTAL_ALIGNMENT_LEFT else r.size.x + 1.0, fs, col)
 
 
 ## A colour that reads on the instruments' black glass.

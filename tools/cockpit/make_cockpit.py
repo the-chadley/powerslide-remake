@@ -1,24 +1,27 @@
-"""Turns a generated cockpit picture (green-screen windows) into the game's
-cockpit overlay: hd_cars/<car>/cockpit.png, see-through where it was green.
+"""Turns generated cockpit pictures (green-screen windows) into the game's
+cockpit overlays: hd_cars/<car>/cockpit.png, see-through where it was green,
+and cockpit.json saying where the instruments are (scripts/hud/cockpit_hud.gd).
 
-    python make_cockpit.py <picture> <hd_cars folder> "<car>"
+    python make_cockpit.py <pictures folder> <hd_cars folder>
 
-Where the instruments are goes in cockpit.json beside it (see
-scripts/hud/cockpit_hud.gd); write that by hand from the picture.
+Pictures are <car without spaces>_gemini.jpg. cockpits.json, beside this
+script, gives each one's instruments in picture pixels (dial: centre x, y,
+radius; the rest: left, top, right, bottom) and "bottom", how far down the
+picture to keep (what's under the dashboard is cut, and the sides to match).
 Needs Pillow and numpy.
 """
+import json
 import sys
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageFilter
 
-SCALE = 2
+SIZE = (2560, 1440)
+PITCH = 9.0     # degrees the game's view tips down
 
 
 def key(img: Image.Image) -> Image.Image:
-    img = img.convert("RGB")
-    img = img.resize((img.width * SCALE, img.height * SCALE), Image.LANCZOS)
     img = img.filter(ImageFilter.UnsharpMask(2, 60, 2))
     c = np.asarray(img).astype(np.float32)
     other = np.maximum(c[..., 0], c[..., 2])
@@ -37,8 +40,26 @@ def key(img: Image.Image) -> Image.Image:
     return Image.fromarray(rgba, "RGBA")
 
 
+def make(src: Path, dst: Path, spec: dict) -> None:
+    img = Image.open(src).convert("RGB")
+    w, h = img.size
+    b = spec["bottom"]
+    x0, cw, ch = w * (1 - b) / 2, w * b, h * b
+    img = img.resize(SIZE, Image.LANCZOS, box=(x0, 0, x0 + cw, ch))
+    key(img).save(dst / "cockpit.png", optimize=True)
+    cx, cy, r = spec["dial"]
+    out = {"dial": [(cx - x0) / cw, cy / ch, r / ch], "pitch": PITCH}
+    for k in ("left", "right", "gear"):
+        l, t, rt, bt = spec[k]
+        out[k] = [(l - x0) / cw, t / ch, (rt - l) / cw, (bt - t) / ch]
+    (dst / "cockpit.json").write_text(json.dumps(out, indent=1))
+
+
 if __name__ == "__main__":
-    src, hd_cars, car = sys.argv[1:4]
-    dst = Path(hd_cars) / car / "cockpit.png"
-    key(Image.open(src)).save(dst, optimize=True)
-    print(dst)
+    pictures, hd_cars = Path(sys.argv[1]), Path(sys.argv[2])
+    specs = json.loads(Path(__file__).with_name("cockpits.json").read_text())
+    for car, spec in specs.items():
+        src = pictures / (car.replace(" ", "") + "_gemini.jpg")
+        if src.exists():
+            make(src, hd_cars / car, spec)
+            print(car)
