@@ -47,9 +47,17 @@ func build(archive: PFArchive, folder: String, de2_name: String) -> MeshInstance
 	return mi
 
 
+## Triangles with this flag and the placeholder texture are invisible walls
+## (collision only); the original doesn't draw them. Devil's Elbow has 374,
+## which showed as flat white panels along the road.
+const HIDDEN_FLAG := 16
+const PLACEHOLDER_TEXTURE := "defaulttexture"
+
+
 ## Builds an ArrayMesh with one surface per texture, named after the texture.
 ## By default uses the most detailed LOD of every part; pass part_indices to
-## build only some parts (e.g. one wheel of a car).
+## build only some parts (e.g. one wheel of a car). Invisible walls are left
+## out (collision is read separately, by TrackCollision).
 static func build_mesh(de2: DE2Mesh, part_indices := PackedInt32Array()) -> ArrayMesh:
 	# texture base name -> SurfaceTool
 	var tools: Dictionary = {}
@@ -64,6 +72,8 @@ static func build_mesh(de2: DE2Mesh, part_indices := PackedInt32Array()) -> Arra
 		var tris: PackedInt32Array = de2.parts[pi].tris
 		for t in range(0, tris.size(), 8):
 			var tex_name := de2.texture_base_name(tris[t + 7])
+			if (tris[t + 6] & HIDDEN_FLAG) != 0 and tex_name.to_lower() == PLACEHOLDER_TEXTURE:
+				continue
 			var st: SurfaceTool = tools.get(tex_name)
 			if st == null:
 				st = SurfaceTool.new()
