@@ -14,6 +14,12 @@ extends CanvasLayer
 ## The board is drawn 4:3 in the middle of the screen over a dim, stretched
 ## copy of itself. The race calls progress() as it builds: each call redraws
 ## at once (the build is one long frame), then done() fades it out.
+##
+## It draws straight into its own canvas item on the RenderingServer, not
+## through a Control's draw signal: queue_redraw() only runs at the end of
+## the frame, which during the build is after the track has loaded, so the
+## board would not show until then. RenderingServer.force_draw() then puts
+## each step on screen while the build blocks.
 
 ## Faded out (just before it goes).
 signal finished
@@ -40,6 +46,8 @@ var _record := ""
 var _progress := 0.0
 var _alpha := 1.0
 var _data: PFArchive
+var _ci: RID
+var _shown := false
 
 
 ## Show it for a race on the given track. difficulty: "easy".."insane", or
@@ -75,8 +83,16 @@ func _ready() -> void:
 	_view = Control.new()
 	_view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_view.mouse_filter = Control.MOUSE_FILTER_STOP
-	_view.draw.connect(_draw_board)
 	add_child(_view)
+	_ci = RenderingServer.canvas_item_create()
+	RenderingServer.canvas_item_set_parent(_ci, get_canvas())
+	get_viewport().size_changed.connect(_redraw)
+
+
+func _exit_tree() -> void:
+	if _ci.is_valid():
+		RenderingServer.free_rid(_ci)
+		_ci = RID()
 
 
 func _tga(path: String) -> Texture2D:
@@ -91,64 +107,72 @@ func _tga(path: String) -> Texture2D:
 ## Loading has got this far (0..1): redraw now.
 func progress(p: float) -> void:
 	_progress = clampf(maxf(p, _progress), 0.0, 1.0)
-	if _view == null or not is_inside_tree():
+	if not _ci.is_valid():
 		return
-	_view.queue_redraw()
+	_redraw()
 	if DisplayServer.get_name() != "headless":
 		RenderingServer.force_draw()
+		if not _shown:
+			# The first frame can be held back by the swap chain: draw it
+			# twice so the board is up before the build goes on.
+			RenderingServer.force_draw()
+			_shown = true
 
 
 ## Loaded: hold a moment at full, then fade out and go.
 func done(hold := 0.35) -> void:
 	_progress = 1.0
-	if _view:
-		_view.queue_redraw()
+	_redraw()
 	var tw := create_tween()
 	tw.tween_interval(hold)
 	tw.tween_method(func(a: float) -> void:
 		_alpha = a
-		_view.queue_redraw(), 1.0, 0.0, 0.4)
+		_redraw(), 1.0, 0.0, 0.4)
 	tw.tween_callback(finished.emit)
 	tw.tween_callback(queue_free)
 
 
-func _draw_board() -> void:
-	var size := _view.size
+func _redraw() -> void:
+	if not _ci.is_valid():
+		return
+	var ci := _ci
+	RenderingServer.canvas_item_clear(ci)
+	var size := get_viewport().get_visible_rect().size
 	var scale := minf(size.x / BOARD.x, size.y / BOARD.y)
 	var origin := (size - BOARD * scale) * 0.5
 	var a := _alpha
-	_view.draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, a))
+	RenderingServer.canvas_item_add_rect(ci, Rect2(Vector2.ZERO, size), Color(0, 0, 0, a))
 	if _bg:
 		# Fill the sides with a dim stretch of the board.
-		_view.draw_texture_rect(_bg, Rect2(Vector2.ZERO, size), false, Color(0.32, 0.3, 0.3, a))
+		_bg.draw_rect(ci, Rect2(Vector2.ZERO, size), false, Color(0.32, 0.3, 0.3, a))
 	var r := func(x: float, y: float, w: float, h: float) -> Rect2:
 		return Rect2(origin + Vector2(x, y) * scale, Vector2(w, h) * scale)
 	var white := Color(1, 1, 1, a)
 	if _bg:
-		_view.draw_texture_rect(_bg, r.call(0, 0, BOARD.x, BOARD.y), false, white)
+		_bg.draw_rect(ci, r.call(0, 0, BOARD.x, BOARD.y), false, white)
 	if not _slices.is_empty():
 		var w := TRACK_BAND.size.x / _slices.size()
 		for i in _slices.size():
 			var t: Texture2D = _slices[i][0]
 			if t:
-				_view.draw_texture_rect(t, r.call(i * w, TRACK_BAND.position.y, w, TRACK_BAND.size.y), false, white)
+				t.draw_rect(ci, r.call(i * w, TRACK_BAND.position.y, w, TRACK_BAND.size.y), false, white)
 	elif _band:
-		_view.draw_texture_rect(_band, r.call(TRACK_BAND.position.x, TRACK_BAND.position.y, TRACK_BAND.size.x, TRACK_BAND.size.y),
+		_band.draw_rect(ci, r.call(TRACK_BAND.position.x, TRACK_BAND.position.y, TRACK_BAND.size.x, TRACK_BAND.size.y),
 			false, white)
 	if _title:
-		_view.draw_texture_rect(_title, r.call(TITLE_AT.x, TITLE_AT.y, 363, 40), false, white)
+		_title.draw_rect(ci, r.call(TITLE_AT.x, TITLE_AT.y, 363, 40), false, white)
 	if _badge:
-		_view.draw_texture_rect(_badge, r.call(0, 0, 280, 119), false, white)
+		_badge.draw_rect(ci, r.call(0, 0, 280, 119), false, white)
 	# The bar: a left cap (end.tga mirrored), the fill, the right cap.
 	var fill := BAR.size.x * _progress
 	if _end and _middle:
 		var left_cap: Rect2 = r.call(BAR.position.x - 16, BAR.position.y, 16, BAR.size.y)
-		_view.draw_texture_rect_region(_end, left_cap, Rect2(_end.get_width(), 0, -_end.get_width(), _end.get_height()), white)
-		_view.draw_texture_rect(_middle, r.call(BAR.position.x, BAR.position.y, fill, BAR.size.y), false, white)
-		_view.draw_texture_rect(_end, r.call(BAR.position.x + fill, BAR.position.y, 16, BAR.size.y), false, white)
+		_end.draw_rect_region(ci, left_cap, Rect2(_end.get_width(), 0, -_end.get_width(), _end.get_height()), white)
+		_middle.draw_rect(ci, r.call(BAR.position.x, BAR.position.y, fill, BAR.size.y), false, white)
+		_end.draw_rect(ci, r.call(BAR.position.x + fill, BAR.position.y, 16, BAR.size.y), false, white)
 	if _record != "":
-		var font := _view.get_theme_default_font()
+		var font := ThemeDB.fallback_font
 		var fs := int(15 * scale)
 		var at: Vector2 = origin + Vector2(0, 436) * scale
-		_view.draw_string_outline(font, at, _record, HORIZONTAL_ALIGNMENT_CENTER, BOARD.x * scale, fs, int(3 * scale), Color(0, 0, 0, a))
-		_view.draw_string(font, at, _record, HORIZONTAL_ALIGNMENT_CENTER, BOARD.x * scale, fs, white)
+		font.draw_string_outline(ci, at, _record, HORIZONTAL_ALIGNMENT_CENTER, BOARD.x * scale, fs, int(3 * scale), Color(0, 0, 0, a))
+		font.draw_string(ci, at, _record, HORIZONTAL_ALIGNMENT_CENTER, BOARD.x * scale, fs, white)

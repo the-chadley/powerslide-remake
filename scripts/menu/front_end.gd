@@ -655,7 +655,9 @@ func _start_race(driver: String) -> void:
 # --- Input -------------------------------------------------------------
 
 func _gui_input(event: InputEvent) -> void:
-	if _loading or _error != "" or (_options and _options.is_open()) or (_net_menu and _net_menu.is_open()):
+	# Nothing until the menu is set up: on Windows the window can pass the
+	# mouse over before _ready has loaded the sounds.
+	if _over == null or _loading or _error != "" or (_options and _options.is_open()) or (_net_menu and _net_menu.is_open()):
 		return
 	if event is InputEventMouseMotion:
 		var p := _to_stage((event as InputEventMouseMotion).position)
@@ -688,7 +690,7 @@ func _gui_input(event: InputEvent) -> void:
 ## Keyboard and controller, through MenuInput (stick and d-pad repeat
 ## one card at a time; nothing depends on GUI focus).
 func _on_command(cmd: String) -> void:
-	if _loading or _error != "" or _options.is_open() or _net_menu.is_open():
+	if _over == null or _loading or _error != "" or _options.is_open() or _net_menu.is_open():
 		return
 	if _step == Step.TITLE:
 		if cmd in ["accept", "start"]:
