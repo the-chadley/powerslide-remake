@@ -18,8 +18,7 @@ extends Node3D
 ##
 ## Light: the tracks carry the original's lighting baked into their vertex
 ## colours, so the puffs and marks take the baked light of the ground under
-## each car (against the track's usual open-air brightness). Smoke in a dark
-## tunnel is dark, not glowing white.
+## each car. Smoke in a dark tunnel is dark, not glowing white.
 
 enum Quality { OFF, LOW, HIGH }
 const QUALITY_NAMES := ["Off", "Low", "High"]
@@ -61,15 +60,15 @@ var _rng := RandomNumberGenerator.new()
 var _dist := [0.0]
 ## Per terrain type, 0 (hard) to 1 (softest on this track); see _softness_table.
 var softness := PackedFloat32Array()
-## Baked brightness that counts as full daylight on this track.
+## Typical open-air baked brightness on this track (reported by the test).
 var _light_ref := 1.0
 ## Light of the ground under the car being worked on (see _car_light).
 var _light := Color.WHITE
 ## How often (in physics steps) each car looks up the light under it.
 const LIGHT_EVERY := 4
-## Ground at least this bright (against the track's open air) counts as
-## full light; darker ground darkens the effects in proportion.
-const LIGHT_FULL := 0.7
+## Ground whose baked light is at least this bright counts as full light;
+## darker ground darkens the effects in proportion.
+const LIGHT_FULL := 0.8
 ## How much of the baked light's colour tints the effects.
 const LIGHT_TINT := 0.25
 ## Counters for tests: puffs emitted by kind.
@@ -323,10 +322,12 @@ func _car_light(v: PhysicsVehicle, st: Dictionary) -> Color:
 	var raw := _triangle_light(hit)
 	if raw.a <= 0.0:
 		return st.light   # a decal: it carries no baked light
-	# Only shade darkens: anything from LIGHT_FULL of open-air brightness up
-	# keeps the surface's own colours. A little of the light's tint is kept
-	# (lamp-lit tunnels go warm) without turning sunny dust muddy.
-	var lum := maxf(raw.r, maxf(raw.g, raw.b)) / maxf(_light_ref, 0.05)
+	# The baked light as the track itself is drawn with it (not against the
+	# track's own average: on the mineshaft everything is dark). Ground at
+	# LIGHT_FULL or brighter keeps the effects' own colours. A little of the
+	# light's tint is kept (lamp-lit tunnels go warm) without turning sunny
+	# dust muddy.
+	var lum := maxf(raw.r, maxf(raw.g, raw.b))
 	var level := clampf(lum / LIGHT_FULL, 0.0, 1.0)
 	var hue := Color(raw.r, raw.g, raw.b) / maxf(maxf(raw.r, maxf(raw.g, raw.b)), 0.001)
 	var tint := Color.WHITE.lerp(hue, LIGHT_TINT)
