@@ -1,0 +1,51 @@
+{
+ "folder": "exotic",
+ "skin": "jean",
+ "look": "glossy deep blue paint worn and chipped to bare metal at the edges, pale silver-white scratched patches, grime and oil streaks, black smoked glass canopy, black off-road tyres on blue steel wheels with round holes, black mechanical engine parts",
+ "view_notes": {
+  "rear34": "This is seen from behind: the cabin glass faces away at the far end and only a little shows. The wide rear deck is blue bodywork with two pale silver pointed shoulders over the rear wheels, and a dark louvred engine at the near end. No windscreen at this end."
+ },
+ "wheels": {
+  "width": [
+   1.43,
+   2.34
+  ],
+  "rim": [
+   0.76,
+   0.76
+  ],
+  "tread": "slick"
+ },
+ "nanobanana": {
+  "graft_y": -6.2,
+  "graft_sides": [
+   2.6,
+   -99
+  ],
+  "graft_below": 2.5
+ },
+ "pictures": 0,
+ "saturation": 1.1,
+ "lift": 0.88,
+ "decals": [
+  {
+   "picture": "nanobanana/exotic_nanobanana3_sheet.jpg",
+   "crop": [
+    592,
+    175,
+    690,
+    205
+   ],
+   "pale": 0.52,
+   "y": [
+    2.9,
+    -0.2
+   ],
+   "z": [
+    2.3,
+    3.2
+   ],
+   "dim": 0.17
+  }
+ ]
+}

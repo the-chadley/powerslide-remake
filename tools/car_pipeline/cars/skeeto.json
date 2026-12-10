@@ -1,0 +1,19 @@
+{
+ "folder": "skeeto",
+ "skin": "crayz",
+ "look": "worn yellow paint with navy blue panels, chipped to bare steel along the edges, grime and rust streaks, black smoked glass canopy, steel suspension arms, big black off-road tyres on dark steel wheels",
+ "wheels": {
+  "width": [
+   1.79,
+   2.1
+  ],
+  "rim": [
+   0.62,
+   0.62
+  ],
+  "tread": "slick"
+ },
+ "pictures": 0,
+ "wheel_squash": 0.62,
+ "saturation": 1.1
+}

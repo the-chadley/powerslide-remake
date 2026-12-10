@@ -121,6 +121,8 @@ func apply(track: MeshInstance3D, baked := true, section := "") -> void:
 	_baked = baked
 	_car_state.clear()
 	_info = analyse(track.mesh, section.to_lower().contains("night")) if track else {}
+	if not _info.is_empty():
+		HdCars.set_dirt(_info.dirt, 0.35)
 	_refresh()
 
 
@@ -483,6 +485,8 @@ static func analyse(mesh: ArrayMesh, night_track := false) -> Dictionary:
 	var faces_w := PackedFloat32Array()
 	var ground := Vector3.ZERO
 	var ground_w := 0.0
+	var dirt := Vector3.ZERO
+	var dirt_w := 0.0
 	var up_area := 0.0
 	var ceiling_area := 0.0
 	var total_w := 0.0
@@ -525,6 +529,12 @@ static func analyse(mesh: ArrayMesh, night_track := false) -> Dictionary:
 			if n.y > 0.7:
 				ground += Vector3(c.r * tex_mean.r, c.g * tex_mean.g, c.b * tex_mean.b) * w
 				ground_w += w
+				# What sticks to the cars: not the water.
+				var dirt_c := tex_mean.linear_to_srgb()
+				if not (dirt_c.s > 0.3 and dirt_c.h > 0.45 and dirt_c.h < 0.75):
+					var dw := w * _lum(c)
+					dirt += Vector3(tex_mean.r, tex_mean.g, tex_mean.b) * dw
+					dirt_w += dw
 	if total_w <= 0.0:
 		return {}
 	# The cross product's sign depends on the winding; ground faces up.
@@ -664,6 +674,8 @@ static func analyse(mesh: ArrayMesh, night_track := false) -> Dictionary:
 	var amb_color := Color(0.9, 0.93, 1.0).lerp(_normalised(amb, Color(0.8, 0.85, 1.0)), 0.25)
 	var g := ground / ground_w if ground_w > 0.0 else Vector3(0.3, 0.28, 0.25)
 	var ground_col := Color(g.x, g.y, g.z).linear_to_srgb()
+	var d := dirt / dirt_w if dirt_w > 0.0 else Vector3(0.1, 0.07, 0.045)
+	var dirt_col := Color(d.x, d.y, d.z).linear_to_srgb()
 	# The sky: the default procedural blue, tinted a little to the ambient,
 	# darker at dusk and dark at night.
 	var sky_top := Color(0.36, 0.5, 0.74).lerp(amb_color * Color(0.6, 0.7, 0.9), 0.2)
@@ -704,6 +716,7 @@ static func analyse(mesh: ArrayMesh, night_track := false) -> Dictionary:
 		"sky_top": sky_top,
 		"sky_horizon": sky_horizon,
 		"ground": ground_col,
+		"dirt": dirt_col,
 		"fog_color": sky_horizon.lerp(ground_col, 0.25),
 		# Cars shading the ground: the fit's own darkness where it read a sun.
 		"shadow_strength": clampf(contrast, 0.45, 0.65) if confident else 0.55,

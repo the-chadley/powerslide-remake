@@ -1,0 +1,26 @@
+{
+ "folder": "mustang",
+ "skin": "furnace",
+ "look": "fiery orange paint fading to yellow at the nose and deep red at the tail, worn and chipped to rust, rivets along panel edges, dark louvred steel window covers, steel exhaust pipes, black off-road tyres on rusty steel wheels",
+ "view_notes": {
+  "rear": "This is the back of the car: everything is deep orange-red, no yellow, no headlights. Dark louvres under the roof, a wide dark opening between the bumper panels, steel exhaust pipes coming over the top.",
+  "front": "Keep the open bay behind the yellow nose."
+ },
+ "wheels": {
+  "width": [
+   1.32,
+   1.68
+  ],
+  "rim": [
+   0.62,
+   0.62
+  ],
+  "tread": "offroad"
+ },
+ "pictures": 1,
+ "saturation": 1.1,
+ "nanobanana": {
+  "graft_y": -3.0,
+  "graft_fit": true
+ }
+}

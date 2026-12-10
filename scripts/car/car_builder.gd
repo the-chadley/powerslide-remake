@@ -9,6 +9,9 @@ extends RefCounted
 ## Wheel positions come from "wheelbase front/back" minus "centre of gravity",
 ## mirrored in X for the other side. Front wheels use the first "wheel radii"
 ## value, rear wheels the second.
+##
+## With the Cars option on HD, a car that has a rebuilt model (HdCars) is drawn
+## with that instead, on the same nodes, so it drives exactly the same.
 
 const BODY_PART := 4
 ## Mesh part for each wheel, in physics order: rear right, rear left,
@@ -22,6 +25,10 @@ var _texture_cache: Dictionary = {}
 ## car: an entry from GameData.list_cars(). skin: a driver folder or "base".
 ## Returns a Node3D whose origin is the car's reference point, facing -Z.
 func build(game: GameData, car: Dictionary, skin: String) -> Node3D:
+	GameSettings.ensure_loaded()
+	var hd := HdCars.get_car(car.folder) if GameSettings.hd_cars else {}
+	if not hd.is_empty():
+		return _build_hd(game, car, skin, hd)
 	var meshes := _get_meshes(game, car)
 	if meshes.is_empty():
 		return null
@@ -32,6 +39,62 @@ func build(game: GameData, car: Dictionary, skin: String) -> Node3D:
 
 	var mat := _make_material(game, car, skin)
 
+	# Resting layout: the body mesh is centred on the centre of gravity.
+	var layout := _layout(params)
+	var body := MeshInstance3D.new()
+	body.name = "Body"
+	body.mesh = meshes[BODY_PART]
+	body.material_override = mat
+	body.position = Coords.position(-layout.cog)
+	root.add_child(body)
+
+	for i in 4:
+		var wheel := MeshInstance3D.new()
+		wheel.name = "Wheel%d" % i
+		wheel.mesh = meshes[WHEEL_PARTS[i]]
+		wheel.material_override = mat
+		wheel.position = layout.wheels[i]
+		root.add_child(wheel)
+	return root
+
+
+## Same nodes as build(), drawn with the rebuilt model. Its body is made in
+## the car node's own space; each wheel hangs under its Wheel node, which
+## the physics moves, turned round on the left side.
+func _build_hd(game: GameData, car: Dictionary, skin: String, hd: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	root.name = "%s (%s)" % [car.name, skin]
+	root.set_meta("hd", true)
+	var layout := _layout(game.car_params(car.folder))
+	var body := MeshInstance3D.new()
+	body.name = "Body"
+	body.mesh = hd.body
+	_set_skin(body, HdCars.get_skin(car.folder, skin, "Body"))
+	root.add_child(body)
+	for i in 4:
+		var wheel := Node3D.new()
+		wheel.name = "Wheel%d" % i
+		wheel.position = layout.wheels[i]
+		root.add_child(wheel)
+		var model := MeshInstance3D.new()
+		model.name = "Model"
+		model.mesh = hd.front if i >= 2 else hd.rear
+		if i % 2 == 1:
+			model.basis = Basis(Vector3.UP, PI)
+		_set_skin(model, HdCars.get_skin(car.folder, skin, "WheelFront" if i >= 2 else "WheelRear"))
+		wheel.add_child(model)
+	return root
+
+
+func _set_skin(mi: MeshInstance3D, tex: Texture2D) -> void:
+	if tex == null:
+		return
+	for s in mi.mesh.get_surface_count():
+		mi.set_surface_override_material(s, HdCars.repaint(mi.mesh.surface_get_material(s) as ShaderMaterial, tex))
+
+
+## {"cog": game units, "wheels": the four wheel centres in Godot space}.
+func _layout(params: StrSettings) -> Dictionary:
 	var cog := Vector3.ZERO
 	var front := Vector3.ZERO
 	var back := Vector3.ZERO
@@ -40,24 +103,11 @@ func build(game: GameData, car: Dictionary, skin: String) -> Node3D:
 		front = params.get_vector3("", "wheelbase front")
 		back = params.get_vector3("", "wheelbase back")
 
-	# Resting layout: the body mesh is centred on the centre of gravity, the
-	# wheel positions are given relative to it.
-	var body := MeshInstance3D.new()
-	body.name = "Body"
-	body.mesh = meshes[BODY_PART]
-	body.material_override = mat
-	body.position = Coords.position(-cog)
-	root.add_child(body)
-
-	var offsets := [back, Vector3(-back.x, back.y, back.z), front, Vector3(-front.x, front.y, front.z)]
-	for i in 4:
-		var wheel := MeshInstance3D.new()
-		wheel.name = "Wheel%d" % i
-		wheel.mesh = meshes[WHEEL_PARTS[i]]
-		wheel.material_override = mat
-		wheel.position = Coords.position(offsets[i] - cog)
-		root.add_child(wheel)
-	return root
+	# The wheel positions are given relative to the centre of gravity.
+	var wheels: Array[Vector3] = []
+	for w: Vector3 in [back, Vector3(-back.x, back.y, back.z), front, Vector3(-front.x, front.y, front.z)]:
+		wheels.append(Coords.position(w - cog))
+	return {"cog": cog, "wheels": wheels}
 
 
 func _get_meshes(game: GameData, car: Dictionary) -> Dictionary:

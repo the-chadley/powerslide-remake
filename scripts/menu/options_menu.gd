@@ -137,6 +137,9 @@ func _build() -> void:
 					GameSettings.msaa = i
 					_apply_display(),
 				"Smooths the edges of the cars and tracks (MSAA).")
+			_choice("Cars", ["HD", "Classic"], func() -> int: return 0 if GameSettings.hd_cars else 1,
+				func(i: int) -> void: GameSettings.hd_cars = i == 0,
+				"HD: rebuilt models, for the cars that have one. Classic: the original models. Takes effect from the next race.")
 			_choice("Lighting", GameSettings.LIGHTING,
 				func() -> int: return TrackLighting.default_quality() if GameSettings.lighting < 0 else GameSettings.lighting,
 				func(i: int) -> void: GameSettings.lighting = i,

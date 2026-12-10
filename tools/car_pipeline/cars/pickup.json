@@ -1,0 +1,241 @@
+{
+ "folder": "pickup",
+ "skin": "punch",
+ "look": "dark faded purple paint worn down to brown rust all over, with chipped dull red patches, grime and rust streaks, rivets along the panel edges, steel mesh window guards, chunky black off-road tyres on rusty steel wheels",
+ "view_notes": {
+  "rear": "Keep the closed purple tailgate, the slotted rusty bumper and the engine exactly where they are in image 1. Tall narrow amber tail lights.",
+  "rear34": "Keep the closed purple tailgate, the slotted rusty bumper and the engine in the bed exactly where they are in image 1. Tall narrow amber tail lights.",
+  "top": "The rusty engine stays in the open bed at the right of the picture."
+ },
+ "graft_y": -2.65,
+ "graft_above": [
+  -1.6,
+  2.6
+ ],
+ "paint_from_to": {
+  "top": [
+   -2.4,
+   99
+  ],
+  "rear": [
+   -99,
+   -10.3
+  ]
+ },
+ "graft_sides": [
+  3.9,
+  -2.2
+ ],
+ "nanobanana": {
+  "warp": {
+   "rear": [
+    0.715,
+    0.6
+   ]
+  },
+  "paint_from_to": {
+   "rear": [
+    -99,
+    -9.3
+   ]
+  },
+  "detail": {
+   "picture": "rear_angle.png",
+   "polygon": [
+    [
+     512,
+     228
+    ],
+    [
+     640,
+     217
+    ],
+    [
+     712,
+     262
+    ],
+    [
+     718,
+     345
+    ],
+    [
+     740,
+     350
+    ],
+    [
+     800,
+     385
+    ],
+    [
+     808,
+     400
+    ],
+    [
+     835,
+     430
+    ],
+    [
+     845,
+     460
+    ],
+    [
+     595,
+     492
+    ],
+    [
+     500,
+     500
+    ],
+    [
+     465,
+     498
+    ],
+    [
+     425,
+     475
+    ],
+    [
+     420,
+     440
+    ],
+    [
+     470,
+     340
+    ],
+    [
+     530,
+     330
+    ]
+   ],
+   "cut": [
+    [
+     -2.35,
+     2.35,
+     -9.2,
+     -2.6,
+     0.85,
+     9
+    ],
+    [
+     -2.95,
+     2.95,
+     -9.2,
+     -2.6,
+     1.35,
+     9
+    ],
+    [
+     -3.05,
+     -2.0,
+     -2.8,
+     -1.75,
+     1.6,
+     3.1
+    ],
+    [
+     2.0,
+     3.05,
+     -2.8,
+     -1.75,
+     1.6,
+     3.1
+    ]
+   ],
+   "trim": [
+    [
+     -1,
+     2,
+     0.85,
+     2,
+     0.48,
+     2
+    ],
+    [
+     0.705,
+     2,
+     0.62,
+     2,
+     0.46,
+     2
+    ],
+    [
+     -1,
+     2,
+     -1,
+     0.03,
+     -1,
+     2
+    ]
+   ],
+   "at": [
+    -2.3,
+    2.3,
+    -8.7,
+    -2.9,
+    0.62,
+    4.4
+   ],
+   "bars": [
+    [
+     [
+      -2.5,
+      -1.75,
+      3.5
+     ],
+     [
+      -2.9,
+      -5.3,
+      1.2
+     ],
+     0.2
+    ],
+    [
+     [
+      2.5,
+      -1.75,
+      3.5
+     ],
+     [
+      2.9,
+      -5.3,
+      1.2
+     ],
+     0.2
+    ]
+   ],
+   "bright": 1.15
+  },
+  "body_tris": 65000,
+  "tint": [
+   {
+    "box": [
+     -1.4,
+     1.4,
+     -7.2,
+     -2.6,
+     3.0,
+     4.6
+    ],
+    "color": [
+     0.4,
+     0.09,
+     0.08
+    ],
+    "spare": 0.42,
+    "gain": 1.0,
+    "amount": 0.65
+   }
+  ]
+ },
+ "wheels": {
+  "width": [
+   1.68,
+   1.68
+  ],
+  "rim": [
+   0.64,
+   0.64
+  ],
+  "tread": "offroad"
+ }
+}

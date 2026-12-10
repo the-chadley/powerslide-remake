@@ -8,7 +8,7 @@ extends RefCounted
 ##   [game]     player_name, transmission, camera, pause_on_focus_loss, original_unlocks,
 ##              intro_videos
 ##   [video]    ffmpeg (optional path to ffmpeg, for the original's videos)
-##   [display]  window_mode, window_size, vsync, msaa, lighting
+##   [display]  window_mode, window_size, vsync, msaa, lighting, cars
 ##   [sound]    master, music, effects (0-10, as the original's sliders),
 ##              race_music, music_choice
 ##   [hud]      style, glass
@@ -86,6 +86,8 @@ static var msaa := 1
 static var lighting := -1             # LIGHTING; -1 picks one for the renderer
 ## Dust, snow, smoke and skid marks: 0 off, 1 low, 2 high (RaceEffects.Quality).
 static var effects_quality := 2
+## Cars: the HD models (hd_cars/, where there is one) or the original ones.
+static var hd_cars := true
 static var master := 10
 static var music := 7                 # the original's defaults: 7 of 10
 static var effects := 7
@@ -120,6 +122,7 @@ static func ensure_loaded() -> void:
 	msaa = _cfg.get_value("display", "msaa", msaa)
 	lighting = _cfg.get_value("display", "lighting", lighting)
 	effects_quality = clampi(int(_cfg.get_value("display", "effects", effects_quality)), 0, 2)
+	hd_cars = bool(_cfg.get_value("display", "hd_cars", hd_cars))
 	master = _cfg.get_value("sound", "master", master)
 	music = _cfg.get_value("sound", "music", music)
 	effects = _cfg.get_value("sound", "effects", effects)
@@ -156,6 +159,7 @@ static func save() -> void:
 	_cfg.set_value("display", "msaa", msaa)
 	_cfg.set_value("display", "lighting", lighting)
 	_cfg.set_value("display", "effects", effects_quality)
+	_cfg.set_value("display", "hd_cars", hd_cars)
 	_cfg.set_value("sound", "master", master)
 	_cfg.set_value("sound", "music", music)
 	_cfg.set_value("sound", "effects", effects)

@@ -1,0 +1,51 @@
+{
+ "folder": "supercar",
+ "skin": "razer",
+ "look": "glossy bright red painted metal all over, including the long bonnet that sweeps up over the cabin as one solid piece, with sharp cream-white slashes, worn and chipped to dark metal at the edges, oil grime, black tyres on orange-rust steel wheels with round holes",
+ "view_notes": {
+  "front34": "The sweeping upper shell is solid red metal, not glass. Grilles along its lower edge.",
+  "rear34": "This is seen from behind: the near end is the back of the vehicle, with an open engine bay and a low red wing bar across the tail, and the red upper shell ends in a point above the engine. No windscreen, no headlights, no tail lights.",
+  "left": "The sweeping upper shell is solid red metal, not glass.",
+  "top": "The front points left. The upper shell is solid red metal, not glass; the engine bay is open behind it.",
+  "front": "Solid red metal shell, no windscreen. A dark grille opening low in the middle.",
+  "rear": "This is the back of the vehicle: exposed dark engine parts between the two rear wheels."
+ },
+ "wheels": {
+  "width": [
+   1.72,
+   2.02
+  ],
+  "rim": [
+   0.65,
+   0.65
+  ],
+  "tread": "road"
+ },
+ "pictures": 1,
+ "saturation": 1.3,
+ "nanobanana": {
+  "graft_y": -8.1,
+  "graft_below": 1.4
+ },
+ "lift": 0.86,
+ "tint": [
+  {
+   "box": [
+    -9,
+    9,
+    -0.8,
+    2.6,
+    2.0,
+    4.2
+   ],
+   "color": [
+    0.3,
+    0.32,
+    0.34
+   ],
+   "gain": 0.28,
+   "amount": 1,
+   "grey": 0.1
+  }
+ ]
+}

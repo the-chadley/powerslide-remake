@@ -25,6 +25,9 @@
 *.its
 *.de2
 
+# --- HD car models (generated from the game's art; never commit) ---
+/hd_cars/
+
 # --- Build output ---
 /build/
 /out/

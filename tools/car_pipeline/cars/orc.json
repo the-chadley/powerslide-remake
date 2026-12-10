@@ -1,0 +1,33 @@
+{
+ "folder": "orc",
+ "skin": "miki",
+ "look": "dark metallic purple paint over black armour plates, worn and chipped to bare steel at the edges, grime, dark smoked glass cockpit, steel engine pipes, black tyres on dark spoked steel wheels with purple hubs",
+ "wheels": {
+  "width": [
+   1.52,
+   1.94
+  ],
+  "rim": [
+   0.78,
+   0.78
+  ],
+  "tread": "road"
+ },
+ "saturation": 1.0,
+ "pictures": 0,
+ "lift": 1.0,
+ "pictures_in": [
+  [
+   [
+    -99,
+    99,
+    -99,
+    -6.4,
+    -99,
+    99
+   ],
+   1,
+   0.8
+  ]
+ ]
+}

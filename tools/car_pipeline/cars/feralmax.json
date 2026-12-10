@@ -1,0 +1,27 @@
+{
+ "folder": "feral max",
+ "skin": "frantic",
+ "look": "battered off-white painted metal slashed with bold blood-red stripes, scratches and rust, thin bare steel frame struts, dark engine parts, big plain black off-road tyres on red steel wheels",
+ "view_notes": {
+  "front34": "Keep the two pointed horns at the nose, the long angular bodywork that rises to the tail, and the tall pointed white wing growing straight out of the tail. Keep the dark pipe at the rear side.",
+  "rear34": "Keep the pointed white wing that grows out of the bodywork, the striped pointed tail and the dark pipes.",
+  "left": "Keep the swept-up pointed white wing tip at the tail, the long diagonal struts and the two horns at the nose.",
+  "front": "Keep the tall thin frame of the wing above the bodywork.",
+  "rear": "Keep the tall thin frame of the wing above the bodywork, and the striped pointed tail.",
+  "top": "Long narrow striped bodywork, front pointing left, pointed white wing at the right end."
+ },
+ "wheels": {
+  "width": [
+   1.75,
+   2.47
+  ],
+  "rim": [
+   0.6,
+   0.6
+  ],
+  "tread": "offroad"
+ },
+ "pictures": 0,
+ "saturation": 1.45,
+ "lift": 0.82
+}
