@@ -155,6 +155,7 @@ func _track_test(game: GameData, t: Dictionary) -> int:
 		printerr("FAIL: effects changed the physics on ", t.folder); f += 1
 	print("  local:  dust=%d smoke=%d exhaust=%d skid=%d (live puffs %d, marks %d)" % [
 		fx.counts.dust, fx.counts.smoke, fx.counts.exhaust, fx.counts.skid, fx.puffs.used(), fx.skids.used()])
+	print("  light: track reference %.2f, under the car at the end %s" % [fx._light_ref, fx._state[0].light])
 	print("  remote: dust=%d smoke=%d exhaust=%d skid=%d" % [
 		fx_remote.counts.dust, fx_remote.counts.smoke, fx_remote.counts.exhaust, fx_remote.counts.skid])
 	if fx.counts.dust + fx.counts.smoke + fx.counts.skid == 0:
