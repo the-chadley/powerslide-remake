@@ -42,6 +42,10 @@ extends Node3D
 ##   --powerslide-dir=<path> game install folder
 ##   --lighting=<classic|low|medium|high|ultra>  override Options > Display >
 ##                           Lighting (for comparison shots)
+##   --detail=<original|medium|high>  override Options > Display > Track detail
+##   --camera=line:<0..1>    a fixed camera beside the racing line, this far
+##                           round the lap (for comparison shots); no HUD or cars
+##   --camera=tex:<name>     the same, in front of something with this texture
 
 const LOOK_SENSITIVITY := 0.003
 
@@ -129,6 +133,7 @@ var difficulty_list: OptionButton
 var _difficulty := "medium"
 var _player_index := 0
 var _lighting_override := -1
+var _detail_override := -1
 ## Countdown timings in seconds, from data/misc/racecrud.str.
 var _ready_at := 0.2
 var _set_at := 4.2
@@ -209,6 +214,9 @@ func _ready() -> void:
 			_autopilot = true
 		elif arg.begins_with("--difficulty="):
 			_difficulty = arg.trim_prefix("--difficulty=").to_lower()
+		elif arg.begins_with("--detail="):
+			_detail_override = TrackDetail.QUALITY_NAMES.map(func(l: String) -> String: return l.to_lower()) \
+				.find(arg.trim_prefix("--detail=").to_lower())
 		elif arg.begins_with("--lighting="):
 			_lighting_override = GameSettings.LIGHTING.map(func(l: String) -> String: return l.to_lower()) \
 				.find(arg.trim_prefix("--lighting=").to_lower())
@@ -308,6 +316,7 @@ func _ready() -> void:
 	lighting.get_cars = func() -> Array: return car_nodes
 	lighting.get_player = func() -> Node3D: return car_nodes[_player_index] if _player_index < car_nodes.size() else null
 	lighting.quality = _lighting_quality()
+	lighting.detail = _track_detail()
 	add_child(lighting)
 	pause_menu.quit_requested.connect(func() -> void:
 		if _from_menu:
@@ -438,12 +447,17 @@ func _load_track() -> void:
 	lap_track = LapTrack.load(game.data, t.folder)
 	_finish_cam = game.settings.get_vector3(t.section, "finish camera pos")
 	_load_step(0.75)
+	lighting.track_folder = t.folder
 	lighting.apply(current_track, track_builder.faithful_lighting, t.section)
 	_build_grid()
 	_load_step(0.95)
 
 	if _camera_mode == "chase":
 		race_cam.reset()
+	elif _camera_mode.begins_with("tex:"):
+		_camera_to_texture(_camera_mode.trim_prefix("tex:"))
+	elif _camera_mode.begins_with("line:"):
+		_camera_to_line(float(_camera_mode.trim_prefix("line:")))
 	elif _camera_mode != "overview" and not grid.is_empty():
 		_camera_to_pole(_camera_mode == "grid_high")
 	else:
@@ -774,6 +788,14 @@ func _apply_settings() -> void:
 		lighting.set_quality(_lighting_quality())
 
 
+	if lighting.detail != _track_detail():
+		lighting.set_detail(_track_detail())
+
+
+func _track_detail() -> TrackDetail.Quality:
+	return (_detail_override if _detail_override >= 0 else GameSettings.track_detail) as TrackDetail.Quality
+
+
 func _lighting_quality() -> int:
 	return _lighting_override if _lighting_override >= 0 else TrackLighting.setting_quality()
 
@@ -1085,6 +1107,42 @@ func _sync_angles() -> void:
 	camera.rotation = Vector3(_pitch, _yaw, 0)
 
 
+## A fixed camera a little above the racing line, for comparison shots.
+func _camera_to_line(at: float) -> void:
+	$UI.visible = false
+	if grid_root:
+		grid_root.visible = false
+	var line := AIDriverData.load(game.data, tracks[track_list.selected].folder, _difficulty, 0)
+	if line == null or line.line_pos.is_empty():
+		return
+	var i := int(at * line.line_pos.size()) % line.line_pos.size()
+	var pos := Coords.position(line.line_pos[i])
+	camera.position = pos + Vector3.UP * 9.0
+	camera.look_at(camera.position + Coords.position(line.line_tangent[i]).normalized() * 10.0 + Vector3.DOWN * 2.0)
+	_sync_angles()
+
+
+## A fixed camera facing the biggest triangle with this texture.
+func _camera_to_texture(tex_name: String) -> void:
+	$UI.visible = false
+	if grid_root:
+		grid_root.visible = false
+	for s in current_track.mesh.get_surface_count():
+		if not current_track.mesh.surface_get_name(s).match(tex_name):
+			continue
+		var v: PackedVector3Array = current_track.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+		var best := 0.0
+		for t in range(0, v.size() - 2, 3):
+			var cr := (v[t + 2] - v[t]).cross(v[t + 1] - v[t])
+			if cr.length() > best:
+				best = cr.length()
+				var mid := (v[t] + v[t + 1] + v[t + 2]) / 3.0
+				camera.position = mid + cr.normalized() * sqrt(best) * 1.1 + Vector3.UP * 2.0
+				camera.look_at(mid)
+		_sync_angles()
+		return
+
+
 func _on_lighting_toggled(on: bool) -> void:
 	track_builder.faithful_lighting = on
 	if track_list.selected >= 0:
@@ -1237,7 +1295,15 @@ func _take_screenshot_and_quit() -> void:
 		await get_tree().create_timer(_drive_seconds).timeout
 	if _wait_seconds > 0.0:
 		await get_tree().create_timer(_wait_seconds).timeout
-	await RenderingServer.frame_post_draw
+	# The GPU's time for a frame, averaged over half a second.
+	var rid := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(rid, true)
+	var ms := 0.0
+	for i in 34:
+		await RenderingServer.frame_post_draw
+		if i >= 4:
+			ms += RenderingServer.viewport_get_measured_render_time_gpu(rid) / 30.0
+	print("GPU %.2f ms a frame" % ms)
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(_screenshot_path)
 	print("Saved screenshot to ", _screenshot_path)

@@ -83,6 +83,9 @@ var _sky_mat: ProceduralSkyMaterial
 var _car_state := {}
 var _tick := 0
 var _materials := {}   # StandardMaterial3D -> ShaderMaterial
+## The track's high detail (TrackDetail.Quality), and the folder it's from.
+var detail := TrackDetail.Quality.OFF
+var track_folder := ""
 
 var _baked_shader: Shader
 
@@ -117,6 +120,8 @@ func setup(scene_sun: DirectionalLight3D, scene_env: WorldEnvironment) -> void:
 ## Lights a newly loaded track. baked is false when its materials are lit by
 ## the scene rather than showing their baked lighting.
 func apply(track: MeshInstance3D, baked := true, section := "") -> void:
+	if _track != track:
+		_materials.clear()
 	_track = track
 	_baked = baked
 	_car_state.clear()
@@ -126,6 +131,11 @@ func apply(track: MeshInstance3D, baked := true, section := "") -> void:
 
 func set_quality(q: int) -> void:
 	quality = clampi(q, 0, Quality.ULTRA) as Quality
+	_refresh()
+
+
+func set_detail(d: int) -> void:
+	detail = d as TrackDetail.Quality
 	_refresh()
 
 
@@ -229,13 +239,21 @@ func _setup_track_materials() -> void:
 		var src := _track.mesh.surface_get_material(s) as StandardMaterial3D
 		if src == null:
 			continue
-		var mat: ShaderMaterial = _materials.get(src)
+		var key := [src, detail]
+		var mat: ShaderMaterial = _materials.get(key)
 		if mat == null:
-			mat = ShaderMaterial.new()
-			mat.shader = _baked_shader
-			mat.set_shader_parameter("albedo_tex", src.albedo_texture)
+			mat = TrackDetail.material(track_folder, _track.mesh.surface_get_name(s), src.albedo_texture, detail)
+			if mat == null:
+				mat = ShaderMaterial.new()
+				mat.shader = _baked_shader
+				mat.set_shader_parameter("albedo_tex", src.albedo_texture)
 			mat.set_shader_parameter("albedo_color", src.albedo_color)
-			_materials[src] = mat
+			_materials[key] = mat
+		if mat.shader != _baked_shader:
+			mat.set_shader_parameter("sun_dir", _info.sun_dir)
+			mat.set_shader_parameter("sun_color", _info.sun_color)
+			mat.set_shader_parameter("sky_color", _info.sky_horizon)
+			mat.set_shader_parameter("sun_share", clampf(_info.contrast, 0.4, 0.75) if _info.confident else 0.4)
 		mat.set_shader_parameter("shadow_strength", _info.shadow_strength)
 		mat.set_shader_parameter("shadow_tint", _info.shadow_tint)
 		_track.set_surface_override_material(s, mat)

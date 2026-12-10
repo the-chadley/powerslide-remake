@@ -141,6 +141,9 @@ func _build() -> void:
 				func() -> int: return TrackLighting.default_quality() if GameSettings.lighting < 0 else GameSettings.lighting,
 				func(i: int) -> void: GameSettings.lighting = i,
 				"Sun, sky and shadows matched to each track's original lighting. Low: car shadows. Medium: adds shadows from the track and reflections of it in the paint. High: smoother reflections. Ultra: ambient occlusion, glow, sharper shadows and screen-space reflections. Classic: as before.")
+			_choice("Track detail", TrackDetail.QUALITY_NAMES, func() -> int: return GameSettings.track_detail,
+				func(i: int) -> void: GameSettings.track_detail = i,
+				"New ground, rock and wall surfaces over the original tracks (so far Sand Blaster and the Alpine track). Medium leaves out the depth effect on the ground. Original: the 1998 textures. Needs Lighting above Classic.")
 			_choice("Effects", RaceEffects.QUALITY_NAMES, func() -> int: return GameSettings.effects_quality,
 				func(i: int) -> void: GameSettings.effects_quality = i,
 				"Dust, snow spray, tyre smoke, skid marks and exhaust. Low draws fewer.")

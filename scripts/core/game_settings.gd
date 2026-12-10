@@ -86,6 +86,8 @@ static var msaa := 1
 static var lighting := -1             # LIGHTING; -1 picks one for the renderer
 ## Dust, snow, smoke and skid marks: 0 off, 1 low, 2 high (RaceEffects.Quality).
 static var effects_quality := 2
+## Ground and wall detail (TrackDetail.Quality): 0 original, 1 medium, 2 high.
+static var track_detail := 2
 static var master := 10
 static var music := 7                 # the original's defaults: 7 of 10
 static var effects := 7
@@ -119,6 +121,7 @@ static func ensure_loaded() -> void:
 	vsync = _cfg.get_value("display", "vsync", vsync)
 	msaa = _cfg.get_value("display", "msaa", msaa)
 	lighting = _cfg.get_value("display", "lighting", lighting)
+	track_detail = clampi(int(_cfg.get_value("display", "track_detail", track_detail)), 0, 2)
 	effects_quality = clampi(int(_cfg.get_value("display", "effects", effects_quality)), 0, 2)
 	master = _cfg.get_value("sound", "master", master)
 	music = _cfg.get_value("sound", "music", music)
@@ -156,6 +159,7 @@ static func save() -> void:
 	_cfg.set_value("display", "msaa", msaa)
 	_cfg.set_value("display", "lighting", lighting)
 	_cfg.set_value("display", "effects", effects_quality)
+	_cfg.set_value("display", "track_detail", track_detail)
 	_cfg.set_value("sound", "master", master)
 	_cfg.set_value("sound", "music", music)
 	_cfg.set_value("sound", "effects", effects)
@@ -205,6 +209,7 @@ static func reset_to_defaults(controls_only := false) -> void:
 	vsync = true
 	msaa = 1
 	lighting = -1
+	track_detail = 2
 	master = 10
 	music = 7
 	effects = 7

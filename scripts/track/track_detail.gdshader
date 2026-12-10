@@ -1,0 +1,284 @@
+shader_type spatial;
+// The track in high detail (see track_detail.gd). It keeps the original's
+// layout, colours and baked 1998 lighting, as track_baked.gdshader does, and
+// adds what the old textures couldn't hold:
+//   * ground materials (sand, snow, mud, rock...) at close range, laid over
+//     the original texture by a splat map worked out from its colours;
+//   * relief: the materials' bumps are lit by the track's own sun, as a ratio
+//     against the flat surface, so the baked mood stays;
+//   * parallax with self shadow near the camera, so the ground has depth;
+//   * sun glint on ice, wet tarmac and snow crystals;
+//   * walls and signs: the texture's own relief.
+// The cars' shadows arrive in light(), exactly as in track_baked.gdshader.
+render_mode cull_back, diffuse_lambert, specular_disabled, ambient_light_disabled;
+
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec4 albedo_color : source_color = vec4(1.0);
+uniform float shadow_strength = 0.6;
+uniform vec3 shadow_tint = vec3(0.85, 0.9, 1.0);
+
+// Ground materials: colour against its own average (0.5 = same) and height;
+// normal and roughness.
+uniform sampler2DArray detail_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+// Per material: tile size (world units, about 5 to the metre), depth of the
+// relief (units), normal strength, gloss.
+uniform vec4 layer_params[6];
+// Which material each of the splat map's channels is (-1: none).
+uniform sampler2D splat_tex : filter_linear_mipmap, repeat_enable;
+uniform ivec4 splat_layers = ivec4(-1);
+uniform bool has_splat = false;
+// The texture's own relief, for walls, signs and cliffs.
+uniform sampler2D relief_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool has_relief = false;
+uniform float relief_strength = 1.0;
+// How much coarser to read the original's colours (its fine grain gives way
+// to the new material's), and gloss for ice and the like.
+uniform float base_bias = 0.0;
+uniform float detail_strength = 1.0;
+uniform float gloss = 0.0;
+uniform float sparkle = 0.0;
+// The sun, as TrackLighting reads it from the baked light.
+uniform vec3 sun_dir = vec3(0.4, 0.75, -0.5);
+uniform vec3 sun_color : source_color = vec3(1.0);
+uniform vec3 sky_color : source_color = vec3(0.5, 0.6, 0.75);
+uniform float sun_share = 0.65;
+uniform int parallax_steps = 12;
+uniform float parallax_range = 140.0;
+
+varying vec3 wpos;
+varying vec3 wnormal;
+
+vec3 srgb_to_linear(vec3 c) {
+	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
+
+float hash13(vec3 p) {
+	p = fract(p * 0.1031);
+	p += dot(p, p.zyx + 31.32);
+	return fract((p.x + p.y) * p.z);
+}
+
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnormal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+}
+
+// Height (0 to 1 of `depth`) of the blended ground at a spot, seen from above.
+float ground_height(vec2 p, vec2 dx, vec2 dy, vec4 w, ivec4 ids, float depth) {
+	float h = 0.0;
+	for (int i = 0; i < 4; i++) {
+		if (w[i] > 0.08 && ids[i] >= 0) {
+			vec4 lp = layer_params[ids[i]];
+			h += w[i] * textureGrad(detail_tex, vec3(p / lp.x, float(ids[i])), dx / lp.x, dy / lp.x).a * lp.y;
+		}
+	}
+	return h / depth;
+}
+
+void add_layer(int id, vec2 p, vec2 dx, vec2 dy, float w, inout vec4 det, inout vec3 nr) {
+	vec4 lp = layer_params[id];
+	float l = float(id);
+	vec4 d = textureGrad(detail_tex, vec3(p / lp.x, l), dx / lp.x, dy / lp.x);
+	// A second, larger and turned copy breaks up the tiling.
+	mat2 turn = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
+	float s2 = lp.x * 4.7;
+	vec4 d2 = textureGrad(detail_tex, vec3(turn * p / s2, l), turn * dx / s2, turn * dy / s2);
+	vec3 n = textureGrad(normal_tex, vec3(p / lp.x, l), dx / lp.x, dy / lp.x).xyz;
+	vec3 n2 = textureGrad(normal_tex, vec3(turn * p / s2, l), turn * dx / s2, turn * dy / s2).xyz;
+	// The copy's slope, turned back into this one's axes (y runs up in the map).
+	vec2 b = n2.xy * 2.0 - 1.0;
+	vec2 b_img = vec2(b.x, -b.y) * turn;
+	det += w * vec4(mix(d.rgb, d2.rgb, 0.4), d.a);
+	nr += w * vec3((n.xy * 2.0 - 1.0 + vec2(b_img.x, -b_img.y) * 0.8) * lp.z, n.z);
+}
+
+void fragment() {
+	vec3 N = normalize(wnormal);
+	vec3 to_cam = CAMERA_POSITION_WORLD - wpos;
+	float dist = length(to_cam);
+	vec3 V = to_cam / max(dist, 0.001);
+	vec3 S = normalize(sun_dir);
+
+	vec3 base = texture(albedo_tex, UV, base_bias).rgb * albedo_color.rgb;
+	vec3 baked = srgb_to_linear(COLOR.rgb);
+
+	vec3 n = N;
+	float shade = 1.0;
+	float g = gloss;
+	vec3 detail = vec3(1.0);
+	float snowish = sparkle;
+
+	if (has_splat) {
+		vec4 w = texture(splat_tex, UV);
+		ivec4 ids = splat_layers;
+		for (int i = 0; i < 4; i++) {
+			if (ids[i] < 0) {
+				w[i] = 0.0;
+			}
+		}
+		w /= max(w.x + w.y + w.z + w.w, 0.001);
+		vec3 ddx = dFdx(wpos);
+		vec3 ddy = dFdy(wpos);
+
+		// Let the taller bits of each material poke through where two meet.
+		vec4 hs = vec4(0.0);
+		for (int i = 0; i < 4; i++) {
+			if (w[i] > 0.02 && w[i] < 0.98) {
+				vec4 lp = layer_params[ids[i]];
+				hs[i] = textureGrad(detail_tex, vec3(wpos.xz / lp.x, float(ids[i])), ddx.xz / lp.x, ddy.xz / lp.x).a;
+			}
+		}
+		vec4 hw = w + hs * 0.35 * step(0.02, w);
+		float top = max(max(hw.x, hw.y), max(hw.z, hw.w)) - 0.25;
+		hw = max(hw - top, vec4(0.0)) * step(0.02, w);
+		w = hw / max(hw.x + hw.y + hw.z + hw.w, 0.001);
+
+		// Which way it faces: ground from above, cliffs from the sides.
+		vec3 tri = pow(abs(N), vec3(5.0));
+		tri /= tri.x + tri.y + tri.z;
+
+		// Parallax on the ground near the camera.
+		vec2 p = wpos.xz;
+		float near = 1.0 - smoothstep(parallax_range * 0.5, parallax_range, dist);
+		float vn = dot(V, N);
+		if (near > 0.01 && tri.y > 0.6 && vn > 0.04 && parallax_steps > 0) {
+			float depth = 0.0001;
+			for (int i = 0; i < 4; i++) {
+				if (ids[i] >= 0) {
+					depth += w[i] * layer_params[ids[i]].y;
+				}
+			}
+			vec3 vt = (V - N * vn) / max(vn, 0.16);
+			vec2 slide = -vt.xz * depth * near;
+			float step_h = 1.0 / float(parallax_steps);
+			// Start from a different depth at each pixel, so steps don't band.
+			float layer_h = 1.0 - step_h * hash13(vec3(FRAGCOORD.xy, 1.0));
+			float prev_gap = 0.0;
+			float prev_h = 1.0;
+			float at = 1.0;
+			for (int k = 0; k <= parallax_steps; k++) {
+				float h = ground_height(p + slide * (1.0 - layer_h), ddx.xz, ddy.xz, w, ids, depth);
+				float gap = h - layer_h;
+				if (gap >= 0.0) {
+					at = mix(layer_h, prev_h, clamp(gap / max(gap - prev_gap, 0.0001), 0.0, 1.0));
+					break;
+				}
+				prev_gap = gap;
+				prev_h = layer_h;
+				at = layer_h;
+				layer_h = max(layer_h - step_h, 0.0);
+			}
+			p += slide * (1.0 - at);
+			// Bumps shade what is behind them from the sun.
+			float sn = dot(S, N);
+			if (sn > 0.05) {
+				vec3 st = (S - N * sn) / max(sn, 0.2);
+				float here = ground_height(p, ddx.xz, ddy.xz, w, ids, depth);
+				float block = 0.0;
+				for (int k = 1; k <= 4; k++) {
+					float up = float(k) * 0.14;
+					float h = ground_height(p + st.xz * depth * up, ddx.xz, ddy.xz, w, ids, depth);
+					block = max(block, h - here - up);
+				}
+				shade *= 1.0 - clamp(block * 4.0, 0.0, 0.55) * near * sun_share;
+			}
+		}
+
+		vec4 det = vec4(0.0);
+		vec3 wn = vec3(0.0);
+		float rough = 0.0;
+		float lg = 0.0;
+		for (int i = 0; i < 4; i++) {
+			if (w[i] < 0.02 || ids[i] < 0) {
+				continue;
+			}
+			// Mud is nearly black in the original: lift it so its stones show.
+			base += ids[i] == 4 ? w[i] * vec3(0.03, 0.02, 0.012) : vec3(0.0);
+			lg += w[i] * layer_params[ids[i]].w;
+			snowish += ids[i] == 3 ? w[i] : 0.0;
+			if (tri.y > 0.03) {
+				vec3 nr = vec3(0.0);
+				add_layer(ids[i], p, ddx.xz, ddy.xz, w[i] * tri.y, det, nr);
+				wn += vec3(nr.x, 0.0, -nr.y);
+				rough += nr.z;
+			}
+			if (tri.x > 0.03) {
+				vec3 nr = vec3(0.0);
+				add_layer(ids[i], vec2(wpos.z, -wpos.y), vec2(ddx.z, -ddx.y), vec2(ddy.z, -ddy.y), w[i] * tri.x, det, nr);
+				wn += vec3(0.0, nr.y, nr.x);
+				rough += nr.z;
+			}
+			if (tri.z > 0.03) {
+				vec3 nr = vec3(0.0);
+				add_layer(ids[i], vec2(wpos.x, -wpos.y), vec2(ddx.x, -ddx.y), vec2(ddy.x, -ddy.y), w[i] * tri.z, det, nr);
+				wn += vec3(nr.x, nr.y, 0.0);
+				rough += nr.z;
+			}
+		}
+		detail = mix(vec3(1.0), det.rgb * 2.0, detail_strength);
+		// Hollows are a little darker than crests.
+		shade *= mix(1.0, 0.8 + 0.4 * det.a, 0.6 * (1.0 - smoothstep(60.0, 400.0, dist)));
+		n = normalize(n + wn);
+		g = max(g, lg * (1.3 - rough));
+	}
+
+	if (has_relief) {
+		// Tangents from how the texture lies on the surface.
+		vec3 p1 = dFdx(wpos);
+		vec3 p2 = dFdy(wpos);
+		vec2 t1 = dFdx(UV);
+		vec2 t2 = dFdy(UV);
+		vec3 q1 = cross(p2, N);
+		vec3 q2 = cross(N, p1);
+		vec3 T = q1 * t1.x + q2 * t2.x;
+		vec3 B = q1 * t1.y + q2 * t2.y;
+		float flip = dot(cross(p1, p2), N) < 0.0 ? -1.0 : 1.0;
+		float m = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20)) * flip;
+		vec2 r = texture(relief_tex, UV).xy * 2.0 - 1.0;
+		n = normalize(n + (T * m * r.x - B * m * r.y) * relief_strength);
+	}
+
+	// Relief light: what the sun gives these bumps against the flat surface.
+	float amb = 1.0 - sun_share;
+	float flat_light = amb + sun_share * max(dot(N, S), 0.0);
+	float lit = amb * (0.75 + 0.25 * n.y) / (0.75 + 0.25 * N.y) + sun_share * max(dot(n, S), 0.0);
+	float relief = clamp(lit / max(flat_light, 0.12), 0.35, 2.0);
+
+	// Snow lets light through: softer shade, and blue in it.
+	float sn_w = clamp(snowish, 0.0, 1.0);
+	float r_s = mix(relief * shade, 1.0 + (relief * shade - 1.0) * 0.9, sn_w);
+	vec3 rel = mix(vec3(r_s), pow(vec3(r_s), vec3(1.15, 1.0, 0.8)), sn_w);
+	vec3 c = base * detail * baked * rel;
+
+	// Glint: the sun on gloss, and the sky at a low angle. The baked light
+	// says how much sun gets here.
+	float sun_here = clamp(dot(baked, vec3(0.3333)) * 1.2, 0.0, 1.0);
+	vec3 H = normalize(V + S);
+	float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
+	if (g > 0.01) {
+		float power = mix(8.0, 180.0, g);
+		float spec = pow(max(dot(n, H), 0.0), power) * (power + 8.0) / 25.0 * step(0.0, dot(N, S));
+		c += sun_color * spec * g * fres * sun_here * 1.5;
+		c = mix(c, srgb_to_linear(sky_color) * mix(0.4, 1.0, sun_here), clamp(fres * g * 0.8, 0.0, 0.6));
+	}
+	if (snowish > 0.01 && dist < 70.0) {
+		// Snow crystals: a few tiny facets flash as you pass.
+		vec3 cell = floor(wpos * 16.0);
+		float r1 = hash13(cell);
+		vec3 facet = normalize(vec3(r1, hash13(cell + 17.0), hash13(cell + 41.0)) * 2.0 - 1.0);
+		float flash = smoothstep(0.99, 1.0, abs(dot(facet, H))) * (1.0 - smoothstep(15.0, 70.0, dist));
+		c += sun_color * flash * snowish * sun_here * 0.9;
+	}
+
+	ALBEDO = c;
+	EMISSION = c;
+	METALLIC = 0.0;
+	ROUGHNESS = 1.0;
+}
+
+void light() {
+	float facing = smoothstep(0.0, 0.25, dot(NORMAL, LIGHT));
+	float shade = (1.0 - ATTENUATION) * facing * shadow_strength;
+	DIFFUSE_LIGHT -= shade * (vec3(1.0) - (vec3(1.0) - shadow_tint) * 0.5);
+}
