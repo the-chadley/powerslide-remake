@@ -168,6 +168,9 @@ func _refresh() -> void:
 	# where the baked light clearly came from a sun.
 	var track_shades: bool = not _baked or (q >= Quality.MEDIUM and i.confident and not i.enclosed)
 	sun.shadow_caster_mask = ALL_LAYERS if track_shades else ALL_LAYERS & ~TRACK_LAYER
+	# The track's shade never takes all the sun (the baked shade is open to
+	# the sky too), so driving into it isn't a sudden drop.
+	sun.shadow_opacity = 0.75 if track_shades else 1.0
 	RenderingServer.directional_shadow_atlas_set_size(SHADOW_ATLAS[q], true)
 	RenderingServer.directional_soft_shadow_filter_set_quality(SHADOW_FILTER[q])
 
@@ -329,7 +332,9 @@ func _setup_probe(q: int, compat: bool) -> void:
 	_probe.enable_shadows = false
 	_probe.intensity = 1.0
 	_probe.blend_distance = 10.0
-	_probe.ambient_mode = ReflectionProbe.AMBIENT_ENVIRONMENT
+	# Reflections only: as an ambient source the probe replaced the cars'
+	# ambient light with the darker, bluer light it captured.
+	_probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
 	# High and Ultra follow the car and capture every frame; Medium moves in
 	# 40 m steps and captures once at each (cheaper, but a step can pop).
 	_probe.update_mode = ReflectionProbe.UPDATE_ALWAYS if q >= Quality.HIGH else ReflectionProbe.UPDATE_ONCE
@@ -345,6 +350,7 @@ func _restore_classic() -> void:
 		sun.light_angular_distance = 0.0
 		sun.shadow_enabled = true
 		sun.shadow_blur = 1.0
+		sun.shadow_opacity = 1.0
 		sun.light_cull_mask = ALL_LAYERS
 		sun.shadow_caster_mask = ALL_LAYERS
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
