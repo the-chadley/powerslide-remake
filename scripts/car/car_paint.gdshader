@@ -11,6 +11,12 @@ uniform float grain_strength = 0.22;
 uniform float relief = 0.8;
 uniform float detail_scale = 9.0;
 uniform float detail_strength = 0.18;
+// How much of the sky and reflections reach the car where it is: under
+// a bridge, in a tunnel or a mineshaft the original's baked lighting is
+// darker, and track_lighting.gd sets this from it. 1 in the open.
+instance uniform float local_light = 1.0;
+// How much of that also dims the sun (used when the track casts no shadows).
+instance uniform float local_light_direct = 0.0;
 
 void fragment() {
 	vec3 c = texture(albedo_tex, UV).rgb;
@@ -31,6 +37,8 @@ void fragment() {
 	CLEARCOAT = (1.0 - grime) * (1.0 - metal) * 0.8;
 	CLEARCOAT_ROUGHNESS = 0.15;
 	SPECULAR = 0.5;
+	AO = clamp(local_light, 0.0, 1.0);
+	AO_LIGHT_AFFECT = local_light_direct;
 
 	vec3 n = texture(normal_tex, UV).rgb * 2.0 - 1.0;
 	vec3 d = texture(detail_normal, UV * detail_scale).rgb * 2.0 - 1.0;

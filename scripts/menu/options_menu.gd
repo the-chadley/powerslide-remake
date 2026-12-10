@@ -140,6 +140,10 @@ func _build() -> void:
 			_choice("Car models", GameSettings.CAR_MODELS, func() -> int: return GameSettings.car_models,
 				func(i: int) -> void: GameSettings.car_models = i,
 				"Enhanced: the original cars with smoothed shapes, sharper paint and modern materials. Classic: as in 1998. From the next race.")
+			_choice("Lighting", GameSettings.LIGHTING,
+				func() -> int: return TrackLighting.default_quality() if GameSettings.lighting < 0 else GameSettings.lighting,
+				func(i: int) -> void: GameSettings.lighting = i,
+				"Sun, sky and shadows matched to each track's original lighting. Low: car shadows. Medium: adds shadows from the track and reflections of it in the paint. High: adds ambient occlusion and glow. Ultra: sharper shadows and screen-space reflections. Classic: as before.")
 		2:
 			_slider("Master volume", func() -> int: return GameSettings.master, func(v: int) -> void: GameSettings.master = v)
 			_slider("Music volume", func() -> int: return GameSettings.music, func(v: int) -> void: GameSettings.music = v)

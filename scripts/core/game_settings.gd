@@ -9,7 +9,7 @@ extends RefCounted
 ##              intro_videos
 ##   [video]    ffmpeg (optional path to ffmpeg, for the original's videos),
 ##              upscaler (optional path to realesrgan-ncnn-vulkan, for car textures)
-##   [display]  window_mode, window_size, vsync, msaa, car_models
+##   [display]  window_mode, window_size, vsync, msaa, car_models, lighting
 ##   [sound]    master, music, effects (0-10, as the original's sliders),
 ##              race_music, music_choice
 ##   [hud]      style, glass
@@ -53,6 +53,8 @@ const WINDOW_SIZES := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 
 const FPS := 60
 const MSAA := ["Off", "2x", "4x", "8x"]
 const CAR_MODELS := ["Enhanced", "Classic"]
+## TrackLighting.Quality: Classic is the remake's first lighting, unchanged.
+const LIGHTING := ["Classic", "Low", "Medium", "High", "Ultra"]
 const HUD_STYLES := ["Modern", "Original dash", "Off"]
 const CAMERAS := ["Bumper", "Chase low", "Chase", "Chase close"]
 ## The original's music list (powerslide.str "english music tracks"):
@@ -85,6 +87,7 @@ static var window_size := Vector2i(1600, 900)
 static var vsync := true
 static var msaa := 1
 static var car_models := 0            # CAR_MODELS: Enhanced or Classic
+static var lighting := -1             # LIGHTING; -1 picks one for the renderer
 static var master := 10
 static var music := 7                 # the original's defaults: 7 of 10
 static var effects := 7
@@ -119,6 +122,7 @@ static func ensure_loaded() -> void:
 	vsync = _cfg.get_value("display", "vsync", vsync)
 	msaa = _cfg.get_value("display", "msaa", msaa)
 	car_models = _cfg.get_value("display", "car_models", car_models)
+	lighting = _cfg.get_value("display", "lighting", lighting)
 	master = _cfg.get_value("sound", "master", master)
 	music = _cfg.get_value("sound", "music", music)
 	effects = _cfg.get_value("sound", "effects", effects)
@@ -156,6 +160,7 @@ static func save() -> void:
 		_cfg.erase_section_key("display", "max_fps")
 	_cfg.set_value("display", "msaa", msaa)
 	_cfg.set_value("display", "car_models", car_models)
+	_cfg.set_value("display", "lighting", lighting)
 	_cfg.set_value("sound", "master", master)
 	_cfg.set_value("sound", "music", music)
 	_cfg.set_value("sound", "effects", effects)
@@ -205,6 +210,7 @@ static func reset_to_defaults(controls_only := false) -> void:
 	vsync = true
 	msaa = 1
 	car_models = 0
+	lighting = -1
 	master = 10
 	music = 7
 	effects = 7
