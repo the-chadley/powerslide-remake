@@ -11,8 +11,14 @@ extends Node
 ##   * The sun. Fitting the baked brightness of every triangle against the
 ##     way it faces (brightness = ambient + sun . normal, by least squares)
 ##     gives the direction the original's light came from, its colour, how
-##     strong it was against the ambient, and the ambient's colour. Night and
-##     underground tracks come out dim and flat by themselves.
+##     strong it was against the ambient, and the ambient's colour. Many
+##     tracks' baked light is painted rather than a sun (flat, or from lamps):
+##     only a clear reading places the sun and lets the track shade the cars;
+##     otherwise a default sun is used. The night Speedway gets floodlight
+##     and a dark sky, and enclosed tracks (lots of ceiling, the mineshaft)
+##     lamp light from above. The colours only tint the lights a little, and
+##     the light on the cars is held to a range that keeps every paint job
+##     readable.
 ##   * The sky. A procedural sky tinted to that ambient, its ground half the
 ##     colour of the track's own ground, so reflections and ambient light on
 ##     the paint carry the track's colours. Its sun disc follows the fitted sun.
@@ -50,10 +56,6 @@ const SHADOW_FILTER := [
 	RenderingServer.SHADOW_QUALITY_SOFT_ULTRA]
 const SHADOW_DISTANCE := [0.0, 60.0, 100.0, 140.0, 200.0]
 
-## How bright the cars are lit against the baked colours. 1 matches a white
-## surface to the track's brightest sunlit ground; a little over reads better
-## on the darker paint jobs.
-const CAR_LIGHT_SCALE := 1.3
 ## Where the sun goes when the track's shapes can't tell (towards the sun).
 const DEFAULT_SUN := Vector3(0.45, 0.75, -0.48)
 
@@ -81,8 +83,8 @@ var _car_state := {}
 var _tick := 0
 var _materials := {}   # StandardMaterial3D -> ShaderMaterial
 
-static var _baked_shader: Shader
-static var _paint_shader: Shader
+var _baked_shader: Shader
+var _paint_shader: Shader
 
 
 ## The best quality the renderer is likely to run well: High on Vulkan,
@@ -114,11 +116,11 @@ func setup(scene_sun: DirectionalLight3D, scene_env: WorldEnvironment) -> void:
 
 ## Lights a newly loaded track. baked is false when its materials are lit by
 ## the scene rather than showing their baked lighting.
-func apply(track: MeshInstance3D, baked := true) -> void:
+func apply(track: MeshInstance3D, baked := true, section := "") -> void:
 	_track = track
 	_baked = baked
 	_car_state.clear()
-	_info = analyse(track.mesh) if track else {}
+	_info = analyse(track.mesh, section.to_lower().contains("night")) if track else {}
 	_refresh()
 
 
@@ -157,8 +159,10 @@ func _refresh() -> void:
 	sun.shadow_normal_bias = 1.5
 	# The baked track isn't lit by the sun; the cars and everything else are.
 	sun.light_cull_mask = ALL_LAYERS & ~TRACK_LAYER if _baked else ALL_LAYERS
-	# From Medium the track shades the cars too (tunnels, bridges, cliffs).
-	sun.shadow_caster_mask = ALL_LAYERS if (q >= Quality.MEDIUM or not _baked) else ALL_LAYERS & ~TRACK_LAYER
+	# From Medium the track shades the cars too (tunnels, bridges, cliffs),
+	# where the baked light clearly came from a sun.
+	var track_shades: bool = not _baked or (q >= Quality.MEDIUM and i.confident and not i.enclosed)
+	sun.shadow_caster_mask = ALL_LAYERS if track_shades else ALL_LAYERS & ~TRACK_LAYER
 	RenderingServer.directional_shadow_atlas_set_size(SHADOW_ATLAS[q], true)
 	RenderingServer.directional_soft_shadow_filter_set_quality(SHADOW_FILTER[q])
 
@@ -248,16 +252,18 @@ func _setup_environment(q: int, compat: bool) -> void:
 	_sky_mat.ground_bottom_color = i.ground
 	_sky_mat.sun_angle_max = 20.0
 	_sky_mat.sun_curve = 0.1
-	_sky_mat.energy_multiplier = i.sky_energy
+	_sky_mat.energy_multiplier = 1.0
 
 	# The scene's tonemapping is kept (Filmic), so the baked track looks as it
 	# did; glow only catches what is brighter than white (sun on the paint).
 	var e := _env
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.tonemap_exposure = 1.0
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_sky_contribution = 1.0
-	e.ambient_light_energy = i.ambient_energy
+	# Ambient from a colour rather than the sky, so a blue sky or orange sand
+	# can't tint the paint; reflections still show the sky (and the probe).
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = i.ambient_color
+	e.ambient_light_energy = i.ambient_energy / maxf(_lum(Color(i.ambient_color).srgb_to_linear()), 0.3)
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
 	e.ssao_enabled = q >= Quality.HIGH and not compat
@@ -386,7 +392,8 @@ func _physics_process(_delta: float) -> void:
 		if not hit.is_empty() and hit.collider is Node and (hit.collider as Node).get_parent() == _track:
 			var fi: int = hit.get("face_index", -1)
 			if fi >= 0 and fi < face_light.size():
-				target = face_light[fi]
+				# Never all the way: the cars must stay readable.
+				target = lerpf(0.7 if _info.enclosed else 0.45, 1.0, face_light[fi])
 		var state: Dictionary = _car_state.get(car, {})
 		var now: float = state.get("light", target)
 		_set_car_light(car, lerpf(now, target, 0.5))
@@ -416,7 +423,7 @@ func _set_car_light(car: Node3D, value: float) -> void:
 		_car_state[car] = state
 	state.light = value
 	# Without the track's shadows (Low), the shade dims the sun on the car as well.
-	var direct := 0.0 if quality >= Quality.MEDIUM else 0.7
+	var direct := 0.0 if (quality >= Quality.MEDIUM and _info.get("confident", false)) else 0.5
 	if quality == Quality.CLASSIC:
 		value = 1.0
 		direct = 0.0
@@ -444,7 +451,7 @@ func _uses_paint(mi: MeshInstance3D) -> bool:
 ## contrast (0 flat to 1 hard sun), sky and ground colours, and face_light: for
 ## every triangle in the order of the mesh's faces (as its trimesh collision
 ## numbers them), how lit it is against the fit for its slope (1 in the open).
-static func analyse(mesh: ArrayMesh) -> Dictionary:
+static func analyse(mesh: ArrayMesh, night_track := false) -> Dictionary:
 	if mesh == null or mesh.get_surface_count() == 0:
 		return {}
 	# Normal equations for lum_rgb = a + b . n, weighted by triangle area.
@@ -458,6 +465,8 @@ static func analyse(mesh: ArrayMesh) -> Dictionary:
 	var faces_w := PackedFloat32Array()
 	var ground := Vector3.ZERO
 	var ground_w := 0.0
+	var up_area := 0.0
+	var ceiling_area := 0.0
 	var total_w := 0.0
 	var lum_sum := 0.0
 	for s in mesh.get_surface_count():
@@ -505,6 +514,15 @@ static func analyse(mesh: ArrayMesh) -> Dictionary:
 	for n in faces_n:
 		up_sum += n.y
 	var flip := up_sum < 0.0
+	# Ceilings (roofs of tunnels and mineshafts) against open ground.
+	for k in faces_n.size():
+		var ny := -faces_n[k].y if flip else faces_n[k].y
+		var a2 := faces_w[k] * faces_w[k]
+		if ny > 0.6:
+			up_area += a2
+		elif ny < -0.6:
+			ceiling_area += a2
+	var enclosed := ceiling_area > 0.25 * up_area
 	if flip:
 		for k in faces_n.size():
 			faces_n[k] = -faces_n[k]
@@ -554,8 +572,13 @@ static func analyse(mesh: ArrayMesh) -> Dictionary:
 			to_sun = again.normalized()
 	var amb := Color(0, 0, 0)
 	# Keep the sun in the sky, high enough to light the cars and low enough
-	# to draw them a shadow.
-	var elev := clampf(asin(clampf(to_sun.y, -1.0, 1.0)), deg_to_rad(20.0), deg_to_rad(72.0))
+	# to draw them a shadow. A fit that puts it lower than 15 degrees isn't
+	# reading a sun.
+	var raw_elev := asin(clampf(to_sun.y, -1.0, 1.0))
+	if raw_elev < deg_to_rad(15.0) or enclosed or night_track:
+		directional = false
+		to_sun = DEFAULT_SUN.normalized()
+	var elev := clampf(asin(clampf(to_sun.y, -1.0, 1.0)), deg_to_rad(30.0), deg_to_rad(65.0))
 	var flat := Vector3(to_sun.x, 0.0, to_sun.z)
 	flat = flat.normalized() if flat.length() > 0.001 else Vector3(0.5, 0.0, -0.866)
 	to_sun = (flat * cos(elev) + Vector3.UP * sin(elev)).normalized()
@@ -598,7 +621,10 @@ static func analyse(mesh: ArrayMesh) -> Dictionary:
 	# A sunlit, upward-facing surface's baked brightness.
 	var top_l := maxf(amb_l + sun_l * maxf(to_sun.y, 0.0), 0.05)
 	var contrast := clampf(sun_l / (sun_l + amb_l), 0.0, 1.0)
-	var night := clampf((top_l - 0.12) / 0.25, 0.0, 1.0)   # 0 at night, 1 by day
+	# Many tracks' baked light is painted rather than a sun (flat, or from
+	# lamps): only a clear reading steers the shadows and the track's shade.
+	var confident := directional and contrast >= 0.4
+	var day := 0.0 if night_track else clampf((top_l - 0.12) / 0.25, 0.0, 1.0)
 
 	# Every face's light against what the fit says for its slope.
 	var face_light := PackedFloat32Array()
@@ -608,37 +634,58 @@ static func analyse(mesh: ArrayMesh) -> Dictionary:
 		var expect := amb_l + sun_l * maxf(n.dot(to_sun), 0.0)
 		face_light[k] = clampf(_lum(faces_c[k]) / maxf(expect, 0.02), 0.15, 1.0)
 
-	var sun_color := _normalised(sun_rgb, Color(1.0, 0.97, 0.9))
-	var amb_color := _normalised(amb, Color(0.8, 0.85, 1.0))
+	# The baked colours are often strongly tinted (orange desert, blue ice);
+	# on the paint that turns a purple car magenta, so the lights take only a
+	# hint of it.
+	var sun_color := Color.WHITE.lerp(_normalised(sun_rgb, Color(1.0, 0.97, 0.9)), 0.3)
+	var amb_color := Color(0.9, 0.93, 1.0).lerp(_normalised(amb, Color(0.8, 0.85, 1.0)), 0.25)
 	var g := ground / ground_w if ground_w > 0.0 else Vector3(0.3, 0.28, 0.25)
 	var ground_col := Color(g.x, g.y, g.z).linear_to_srgb()
-	# The sky: the default procedural blue, tinted to the ambient, and darker
-	# at night.
-	var sky_top := Color(0.36, 0.5, 0.74).lerp(amb_color * Color(0.6, 0.7, 0.9), 0.25)
-	var sky_horizon := Color(0.68, 0.7, 0.72).lerp(amb_color * Color(0.85, 0.85, 0.85), 0.3)
-	sky_top = Color(0.02, 0.03, 0.07).lerp(sky_top, night)
-	sky_horizon = Color(0.05, 0.06, 0.1).lerp(sky_horizon, night)
-	# The sky's average brightness, to turn the fitted ambient into an energy.
-	var sky_avg := maxf(_lum(sky_top.srgb_to_linear()) * 0.35 + _lum(sky_horizon.srgb_to_linear()) * 0.3
-		+ _lum(ground_col.srgb_to_linear()) * 0.35, 0.02)
+	# The sky: the default procedural blue, tinted a little to the ambient,
+	# darker at dusk and dark at night.
+	var sky_top := Color(0.36, 0.5, 0.74).lerp(amb_color * Color(0.6, 0.7, 0.9), 0.2)
+	var sky_horizon := Color(0.68, 0.7, 0.72).lerp(amb_color * Color(0.85, 0.85, 0.85), 0.2)
+	sky_top = Color(0.01, 0.015, 0.04).lerp(sky_top, day)
+	sky_horizon = Color(0.03, 0.035, 0.06).lerp(sky_horizon, day)
+
+	# How much light reaches the cars. The baked brightness sets it, held to a
+	# range that keeps every paint readable; how it splits between sun and
+	# ambient follows the fit where it read a sun.
+	var total := clampf(top_l * 2.2, 0.9, 1.6)
+	var sun_frac := clampf(contrast, 0.5, 0.75) if confident else 0.6
+	if night_track:
+		# Floodlights: white light from high up, a dark sky.
+		total = 1.0
+		sun_frac = 0.7
+		sun_color = Color(1.0, 0.97, 0.92)
+		amb_color = Color(0.75, 0.8, 0.95)
+	elif enclosed:
+		# Underground, lit by lamps: from above, warm, and never from a sun
+		# the rock would block.
+		total = clampf(top_l * 2.2, 0.9, 1.3)
+		sun_frac = 0.5
+		sun_color = Color(1.0, 0.9, 0.75).lerp(sun_color, 0.5)
 	var aabb := mesh.get_aabb()
 	return {
 		"sun_dir": to_sun,
 		"sun_color": sun_color,
-		"sun_energy": clampf(sun_l / maxf(_lum(sun_color), 0.05) * CAR_LIGHT_SCALE, 0.08, 3.0),
-		"ambient_energy": clampf(amb_l * CAR_LIGHT_SCALE / sky_avg, 0.05, 2.0),
+		"sun_energy": total * sun_frac / maxf(_lum(sun_color.srgb_to_linear()), 0.3),
+		"ambient_color": amb_color,
+		"ambient_energy": total * (1.0 - sun_frac),
 		"contrast": contrast,
-		"night": night,
+		"confident": confident,
+		"enclosed": enclosed,
+		"night": night_track,
+		"day": day,
 		"sky_top": sky_top,
 		"sky_horizon": sky_horizon,
-		"sky_energy": 1.0,
 		"ground": ground_col,
 		"fog_color": sky_horizon.lerp(ground_col, 0.25),
-		"shadow_strength": clampf(contrast * 1.1, 0.25, 0.7),
+		# Cars shading the ground: the fit's own darkness where it read a sun.
+		"shadow_strength": clampf(contrast, 0.35, 0.65) if confident else 0.45,
 		"shadow_tint": Vector3(amb_color.r, amb_color.g, amb_color.b),
 		"size": aabb.size.length(),
 		"face_light": face_light,
-		"ambient": amb,
 		"top_light": top_l,
 	}
 

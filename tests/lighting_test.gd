@@ -43,14 +43,17 @@ func _run() -> void:
 	var to_sun := Vector3(0.6, 0.6, -0.5).normalized()
 	var info := TrackLighting.analyse(_lit_ball(to_sun, 0.15, 0.6, Color(1.0, 0.9, 0.8)))
 	_check(info.sun_dir.dot(to_sun) > 0.995, "finds the baked sun's direction (%s)" % info.sun_dir)
-	_check(absf(info.sun_color.g - 0.9) < 0.02 and absf(info.sun_color.b - 0.8) < 0.02, "and its colour (%s)" % info.sun_color)
-	_check(absf(info.sun_energy - 0.6 * TrackLighting.CAR_LIGHT_SCALE) < 0.05, "and its strength (%.2f)" % info.sun_energy)
+	_check(info.sun_color.b < info.sun_color.g and info.sun_color.g < 1.0 and info.sun_color.b > 0.9,
+		"and a hint of its colour, no more (%s)" % info.sun_color)
+	_check(info.confident and info.sun_energy > info.ambient_energy, "reads it as a clear sun (%.2f against %.2f ambient)" % [info.sun_energy, info.ambient_energy])
 	_check(absf(info.contrast - 0.8) < 0.03, "sun against ambient (%.2f)" % info.contrast)
 	_check(info.face_light.size() == 3000 and Array(info.face_light).min() > 0.95, "every face reads as in the open")
-	_check(info.night > 0.99, "a sunny track isn't night")
+	_check(info.day > 0.99 and not info.enclosed, "a sunny track is open day")
 
 	var dim := TrackLighting.analyse(_lit_ball(to_sun, 0.02, 0.06, Color(0.7, 0.8, 1.0)))
-	_check(dim.night < 0.1, "a dim track reads as night (%.2f)" % dim.night)
+	_check(dim.day < 0.1 and dim.sun_energy + dim.ambient_energy >= 0.89, "a dim track is dark-skied but the cars stay lit (%.2f)" % dim.day)
+	var night := TrackLighting.analyse(_lit_ball(to_sun, 0.15, 0.6, Color.WHITE), true)
+	_check(night.night and night.sky_top.v < 0.1, "a night track gets a dark sky")
 
 	# Flat ground only: the sun's direction can't be read.
 	var st := SurfaceTool.new()
@@ -71,9 +74,11 @@ func _run() -> void:
 			var mi := builder.build(game.data, t.folder, t.de2)
 			if mi == null:
 				continue
-			var i := TrackLighting.analyse(mi.mesh)
-			_check(not i.is_empty(), "%-12s sun %s (%2.0f deg up), sun %.2f, ambient %.2f, contrast %.2f, day %.2f" % [
-				t.folder, i.sun_dir, rad_to_deg(asin(i.sun_dir.y)), i.sun_energy, i.ambient_energy, i.contrast, i.night])
+			var night_track := String(t.section).to_lower().contains("night")
+			var i := TrackLighting.analyse(mi.mesh, night_track)
+			_check(not i.is_empty(), "%-12s sun %s (%2.0f deg up), sun %.2f, ambient %.2f, contrast %.2f, day %.2f%s%s%s" % [
+				t.folder, i.sun_dir, rad_to_deg(asin(i.sun_dir.y)), i.sun_energy, i.ambient_energy, i.contrast, i.day,
+				", clear sun" if i.confident else "", ", enclosed" if i.enclosed else "", ", night" if night_track else ""])
 			mi.free()
 	else:
 		print("(no Powerslide install: skipped the real tracks)")
