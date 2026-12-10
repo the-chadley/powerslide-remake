@@ -15,6 +15,11 @@ extends Node3D
 ## spins hard enough.
 ##
 ## Sizes and speeds are set in wheel radii so they suit the game's units.
+##
+## Light: the tracks carry the original's lighting baked into their vertex
+## colours, so the puffs and marks take the baked light of the ground under
+## each car (against the track's usual open-air brightness). Smoke in a dark
+## tunnel is dark, not glowing white.
 
 enum Quality { OFF, LOW, HIGH }
 const QUALITY_NAMES := ["Off", "Low", "High"]
@@ -56,6 +61,12 @@ var _rng := RandomNumberGenerator.new()
 var _dist := [0.0]
 ## Per terrain type, 0 (hard) to 1 (softest on this track); see _softness_table.
 var softness := PackedFloat32Array()
+## Baked brightness that counts as full daylight on this track.
+var _light_ref := 1.0
+## Light of the ground under the car being worked on (see _car_light).
+var _light := Color.WHITE
+## How often (in physics steps) each car looks up the light under it.
+const LIGHT_EVERY := 4
 ## Counters for tests: puffs emitted by kind.
 var counts := {"dust": 0, "smoke": 0, "exhaust": 0, "skid": 0}
 
@@ -75,9 +86,12 @@ func setup(cars: Array[PhysicsVehicle], track: TrackCollision, graph: PartGraph)
 	_track = track
 	part_graph = graph if graph else PartGraph.new()
 	softness = _softness_table(track, part_graph)
+	_light_ref = _reference_light(track)
 	_state.clear()
-	for v in cars:
-		_state.append(_new_state(v))
+	for i in cars.size():
+		var st := _new_state(cars[i])
+		st.light_tick = i % LIGHT_EVERY   # spread the look-ups over the steps
+		_state.append(st)
 	clear()
 
 
@@ -101,7 +115,8 @@ func _new_state(v: PhysicsVehicle) -> Dictionary:
 		spin[q] = v.w_spin[q]
 	return {"prev_pos": Vector3.INF, "vel": Vector3.ZERO, "dust": acc.duplicate(),
 		"smoke": acc.duplicate(), "exhaust": 0.0, "gear": v.engine.gear, "prev_spin": spin,
-		"skid_from": [Vector3.INF, Vector3.INF, Vector3.INF, Vector3.INF]}
+		"skid_from": [Vector3.INF, Vector3.INF, Vector3.INF, Vector3.INF],
+		"light": Color.WHITE, "light_tick": 0}
 
 
 func _process(delta: float) -> void:
@@ -145,6 +160,7 @@ func _step_car(v: PhysicsVehicle, st: Dictionary, camera_pos: Vector3, density: 
 	var lateral := absf(vel.dot(right)) * to_speedo
 	var speed := v.speedometer()
 
+	_light = _car_light(v, st)
 	var contacts := _contacts(v)
 	for q in 4:
 		var wheel_v := _wheel_velocity(v, st, q)
@@ -191,7 +207,7 @@ func _step_car(v: PhysicsVehicle, st: Dictionary, camera_pos: Vector3, density: 
 					var base: Color = surf.color_start
 					col = Color(base.r * 0.45, base.g * 0.45, base.b * 0.45, 0.5)
 				col.a *= clampf((slip - SKID_FROM) / 0.3, 0.25, 1.0)
-				skids.add(from, contact, normal, wr * 0.7, col, wr * 0.04)
+				skids.add(from, contact, normal, wr * 0.7, _lit(col), wr * 0.04)
 				counts.skid += 1
 				st.skid_from[q] = contact
 		else:
@@ -211,7 +227,7 @@ func _emit_dust(at: Vector3, car_vel: Vector3, up: Vector3, backwards: Vector3, 
 	var start: Color = surf.color_start
 	start.a = _rng.randf_range(0.45, 0.7)
 	var pos := at + up * r * 0.3 + spread * r * 0.3
-	puffs.emit(pos, vel, start, surf.color_end, _rng.randf_range(0.8, 1.6),
+	puffs.emit(pos, vel, _lit(start), _lit(surf.color_end), _rng.randf_range(0.8, 1.6),
 		r * _rng.randf_range(0.9, 1.4), r * _rng.randf_range(3.5, 5.5) * (0.8 + 0.5 * soft), 2.2, r * 6.0)
 	counts.dust += 1
 
@@ -221,7 +237,7 @@ func _emit_smoke(at: Vector3, car_vel: Vector3, up: Vector3, r: float, strength:
 	var vel := car_vel * _rng.randf_range(0.1, 0.25) + up * r * _rng.randf_range(1.0, 3.0) + spread * r * 1.5
 	var c := SMOKE_COLOR
 	c.a *= 0.5 + strength * 0.5
-	puffs.emit(at + up * r * 0.5, vel, c, SMOKE_END, _rng.randf_range(1.8, 3.0),
+	puffs.emit(at + up * r * 0.5, vel, _lit(c), _lit(SMOKE_END), _rng.randf_range(1.8, 3.0),
 		r * 1.2, r * _rng.randf_range(6.0, 9.0), 1.6, -r * 0.6)
 	counts.smoke += 1
 
@@ -255,7 +271,7 @@ func _step_exhaust(v: PhysicsVehicle, st: Dictionary, root: Transform3D, r: floa
 			c.a = 0.45
 		var vel: Vector3 = st.vel * 0.6 + back * r * _rng.randf_range(2.0, 4.0) \
 			+ Vector3(_rng.randf_range(-1, 1), _rng.randf_range(0, 1), _rng.randf_range(-1, 1)) * r
-		puffs.emit(at, vel, c, EXHAUST_END, _rng.randf_range(0.6, 1.1), r * 0.5, r * 2.5, 3.0, -r * 1.0)
+		puffs.emit(at, vel, _lit(c), _lit(EXHAUST_END), _rng.randf_range(0.6, 1.1), r * 0.5, r * 2.5, 3.0, -r * 1.0)
 		counts.exhaust += 1
 
 
@@ -274,6 +290,67 @@ static func _softness_table(track: TrackCollision, graph: PartGraph) -> PackedFl
 		if graph.surface(i).visible:
 			out[i] = clampf(float(track.terrain(i).roll) / ROLL_SOFTEST, 0.0, 1.0)
 	return out
+
+
+## A colour under the current car's light (alpha kept).
+func _lit(c: Color) -> Color:
+	return Color(c.r * _light.r, c.g * _light.g, c.b * _light.b, c.a)
+
+
+## The baked light of the ground under the car, 0 to 1 per channel, looked
+## up every few steps and eased so it doesn't flicker between triangles.
+func _car_light(v: PhysicsVehicle, st: Dictionary) -> Color:
+	st.light_tick += 1
+	if st.light_tick < LIGHT_EVERY:
+		return st.light
+	st.light_tick = 0
+	var reach := v.setup.wheel_connection[0].length() + v.setup.max_travel + v.setup.wheel_radius[0] * 3.0
+	_track.gather(v.pos, v.pos + v.rot * v.setup.core_base, reach)
+	# A sphere around the middle of the wheels, big enough to reach the ground.
+	var mid := Vector3.ZERO
+	for q in 4:
+		mid += v.setup.wheel_connection[q]
+	var centre := v.pos + v.rot * (mid * 0.25)
+	var radius := v.setup.max_travel + float(v.setup.wheel_radius[0]) * 2.5
+	var hit := _track.collide_sphere(centre, radius, 0.00001, centre, radius * 1.5, _dist)
+	if hit < 0:
+		return st.light
+	var raw := _triangle_light(hit)
+	if raw.a <= 0.0:
+		return st.light   # a decal: it carries no baked light
+	var k := 1.0 / maxf(_light_ref, 0.05)
+	var now := Color(minf(raw.r * k, 1.0), minf(raw.g * k, 1.0), minf(raw.b * k, 1.0))
+	st.light = (st.light as Color).lerp(now, 0.6)
+	return st.light
+
+
+## Average baked colour of a gathered triangle; alpha 0 for decals.
+func _triangle_light(hit: int) -> Color:
+	var de2 := _track.de2
+	var tris: PackedInt32Array = de2.parts[_track.found_part[hit]].tris
+	var t := _track.found_tri[hit] * 8
+	if (tris[t + 6] & 3) == 0:
+		return Color(1, 1, 1, 0)
+	var sum := Color(0, 0, 0)
+	for k in 3:
+		var ci := tris[t + 3 + k]
+		var c := de2.uv_colors[ci] if ci < de2.uv_colors.size() else Color.WHITE
+		sum += Color(c.r, c.g, c.b)
+	return Color(sum.r / 3.0, sum.g / 3.0, sum.b / 3.0, 1.0)
+
+
+## The brightness of open ground on this track: the 85th percentile of the
+## baked vertex colours' brightness (so a few hot spots don't set it).
+static func _reference_light(track: TrackCollision) -> float:
+	if track == null or track.de2 == null or track.de2.uv_colors.is_empty():
+		return 1.0
+	var lum := PackedFloat32Array()
+	var cols := track.de2.uv_colors
+	var stride := maxi(1, cols.size() / 4000)
+	for i in range(0, cols.size(), stride):
+		lum.append(maxf(cols[i].r, maxf(cols[i].g, cols[i].b)))
+	lum.sort()
+	return clampf(lum[int(lum.size() * 0.85)], 0.05, 1.0)
 
 
 ## Which wheels touch the ground, on what terrain type, and the ground's
