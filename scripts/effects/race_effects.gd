@@ -32,8 +32,8 @@ const SMOKE_FROM := 0.45
 const SKID_FROM := 0.3
 ## Puffs per physics step from a fully sliding rear wheel at High.
 const DUST_RATE := 1.6
-const SMOKE_RATE := 0.9
-const SMOKE_COLOR := Color(0.86, 0.86, 0.84, 0.42)
+const SMOKE_RATE := 0.5
+const SMOKE_COLOR := Color(0.86, 0.86, 0.84, 0.3)
 const SMOKE_END := Color(0.72, 0.72, 0.72)
 const EXHAUST_COLOR := Color(0.32, 0.31, 0.3, 0.3)
 const EXHAUST_END := Color(0.55, 0.55, 0.55)
@@ -64,6 +64,15 @@ var softness := PackedFloat32Array()
 var _light_ref := 1.0
 ## Light of the ground under the car being worked on (see _car_light).
 var _light := Color.WHITE
+## Average colour of the texture under that car (alpha 0 when unknown).
+var _ground := Color(1, 1, 1, 0)
+var _archive: PFArchive
+var _tex_folder := ""
+var _ground_cache := {}   # texture index -> average Color
+## How far dust leans from the track's particle colour towards the ground's
+## own texture colour, and how much brighter it is than that mix.
+const DUST_GROUND := 0.6
+const DUST_LIFT := 1.12
 ## How often (in physics steps) each car looks up the light under it.
 const LIGHT_EVERY := 4
 ## Ground whose baked light is at least this bright counts as full light;
@@ -85,7 +94,13 @@ func _init(q := Quality.HIGH) -> void:
 	_rng.randomize()
 
 
-func setup(cars: Array[PhysicsVehicle], track: TrackCollision, graph: PartGraph) -> void:
+## archive and track_folder (optional) let the dust take on the colour of
+## the ground's own textures.
+func setup(cars: Array[PhysicsVehicle], track: TrackCollision, graph: PartGraph,
+		archive: PFArchive = null, track_folder := "") -> void:
+	_archive = archive
+	_tex_folder = "data/tracks/%s/textures" % track_folder if track_folder != "" else ""
+	_ground_cache.clear()
 	_cars = cars
 	_track = track
 	part_graph = graph if graph else PartGraph.new()
@@ -120,7 +135,7 @@ func _new_state(v: PhysicsVehicle) -> Dictionary:
 	return {"prev_pos": Vector3.INF, "vel": Vector3.ZERO, "dust": acc.duplicate(),
 		"smoke": acc.duplicate(), "exhaust": 0.0, "gear": v.engine.gear, "prev_spin": spin,
 		"skid_from": [Vector3.INF, Vector3.INF, Vector3.INF, Vector3.INF],
-		"light": Color.WHITE, "light_tick": 0}
+		"light": Color.WHITE, "light_tick": 0, "ground": Color(1, 1, 1, 0)}
 
 
 func _process(delta: float) -> void:
@@ -165,6 +180,7 @@ func _step_car(v: PhysicsVehicle, st: Dictionary, camera_pos: Vector3, density: 
 	var speed := v.speedometer()
 
 	_light = _car_light(v, st)
+	_ground = st.ground
 	var contacts := _contacts(v)
 	for q in 4:
 		var wheel_v := _wheel_velocity(v, st, q)
@@ -228,10 +244,10 @@ func _emit_dust(at: Vector3, car_vel: Vector3, up: Vector3, backwards: Vector3, 
 	var spread := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.2, 1), _rng.randf_range(-1, 1))
 	var vel := car_vel * _rng.randf_range(0.15, 0.4) + back * r * _rng.randf_range(2.0, 6.0) \
 		+ up * r * _rng.randf_range(3.0, 7.0) * (0.6 + slip) + spread * r * 2.5
-	var start: Color = surf.color_start
+	var start: Color = _dust_color(surf.color_start)
 	start.a = _rng.randf_range(0.45, 0.7)
 	var pos := at + up * r * 0.3 + spread * r * 0.3
-	puffs.emit(pos, vel, _lit(start), _lit(surf.color_end), _rng.randf_range(0.8, 1.6),
+	puffs.emit(pos, vel, _lit(start), _lit(_dust_color(surf.color_end)), _rng.randf_range(0.8, 1.6),
 		r * _rng.randf_range(0.9, 1.4), r * _rng.randf_range(3.5, 5.5) * (0.8 + 0.5 * soft), 2.2, r * 6.0)
 	counts.dust += 1
 
@@ -242,7 +258,7 @@ func _emit_smoke(at: Vector3, car_vel: Vector3, up: Vector3, r: float, strength:
 	var c := SMOKE_COLOR
 	c.a *= 0.5 + strength * 0.5
 	puffs.emit(at + up * r * 0.5, vel, _lit(c), _lit(SMOKE_END), _rng.randf_range(1.8, 3.0),
-		r * 1.2, r * _rng.randf_range(6.0, 9.0), 1.6, -r * 0.6)
+		r * 1.2, r * _rng.randf_range(5.0, 7.0), 1.6, -r * 0.6)
 	counts.smoke += 1
 
 
@@ -296,6 +312,46 @@ static func _softness_table(track: TrackCollision, graph: PartGraph) -> PackedFl
 	return out
 
 
+## The track's particle colour leaned towards the ground under the car, so
+## sand dust reads as that sand (alpha kept).
+func _dust_color(c: Color) -> Color:
+	if _ground.a <= 0.0:
+		return c
+	var m := c.lerp(Color(_ground.r, _ground.g, _ground.b, c.a), DUST_GROUND)
+	return Color(minf(m.r * DUST_LIFT, 1.0), minf(m.g * DUST_LIFT, 1.0), minf(m.b * DUST_LIFT, 1.0), c.a)
+
+
+## Average colour of a gathered triangle's texture, worked out once per
+## texture (opaque pixels only). Alpha 0 when it can't be read.
+func _ground_color(hit: int) -> Color:
+	if _archive == null or _tex_folder == "":
+		return Color(1, 1, 1, 0)
+	var tris: PackedInt32Array = _track.de2.parts[_track.found_part[hit]].tris
+	var ti := tris[_track.found_tri[hit] * 8 + 7]
+	if _ground_cache.has(ti):
+		return _ground_cache[ti]
+	var out := Color(1, 1, 1, 0)
+	var name_ := _track.de2.texture_base_name(ti)
+	var img: Image = TexImage.load_from_archive(_archive, _tex_folder, name_) if name_ != "" else null
+	if img:
+		if img.is_compressed():
+			img.decompress()
+		var sum := Color(0, 0, 0, 0)
+		var n := 0.0
+		var step := maxi(1, maxi(img.get_width(), img.get_height()) / 32)
+		for y in range(0, img.get_height(), step):
+			for x in range(0, img.get_width(), step):
+				var p := img.get_pixel(x, y)
+				if p.a < 0.5:
+					continue
+				sum += Color(p.r, p.g, p.b, 0)
+				n += 1.0
+		if n > 0.0:
+			out = Color(sum.r / n, sum.g / n, sum.b / n, 1.0)
+	_ground_cache[ti] = out
+	return out
+
+
 ## A colour under the current car's light (alpha kept).
 func _lit(c: Color) -> Color:
 	return Color(c.r * _light.r, c.g * _light.g, c.b * _light.b, c.a)
@@ -333,6 +389,9 @@ func _car_light(v: PhysicsVehicle, st: Dictionary) -> Color:
 	var tint := Color.WHITE.lerp(hue, LIGHT_TINT)
 	var now := Color(tint.r * level, tint.g * level, tint.b * level)
 	st.light = (st.light as Color).lerp(now, 0.6)
+	var g := _ground_color(hit)
+	if g.a > 0.0:
+		st.ground = g if (st.ground as Color).a <= 0.0 else (st.ground as Color).lerp(g, 0.5)
 	return st.light
 
 
