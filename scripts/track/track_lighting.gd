@@ -5,7 +5,7 @@ extends Node
 ## The tracks keep the 1998 lighting baked into their vertex colours: that is
 ## what gives each one its mood, and the art was painted for it. What was
 ## missing is everything around the cars, which Godot lights: a default grey
-## sky and a sun from a fixed angle, so the shiny Enhanced cars didn't sit in
+## sky and a sun from a fixed angle, so the cars didn't sit in
 ## the scene. This reads the light back out of the baked colours instead:
 ##
 ##   * The sun. Fitting the baked brightness of every triangle against the
@@ -28,8 +28,7 @@ extends Node
 ##     shade the cars.
 ##   * Local light. Every triangle's baked brightness against what the fit
 ##     expects for its slope says how shaded that spot is; the paint's
-##     ambient light and reflections are dimmed by it under bridges and in
-##     tunnels (car_paint.gdshader's local_light).
+##     colour is dimmed by it under bridges and in tunnels.
 ##   * Reflections. On Medium and up, a reflection probe that follows your car
 ##     captures the track itself, so the paint reflects the canyon walls
 ##     rather than an empty sky.
@@ -87,7 +86,6 @@ var _tick := 0
 var _materials := {}   # StandardMaterial3D -> ShaderMaterial
 
 var _baked_shader: Shader
-var _paint_shader: Shader
 
 
 ## The best quality the renderer is likely to run well: High on Vulkan,
@@ -420,45 +418,51 @@ func _forget_freed_cars() -> void:
 			_car_state.erase(car)
 
 
-## Dims the car's ambient light and reflections to the light where it is.
+## Dims the car to the light where it is. A car drawn with StandardMaterial3D
+## (the original models) gets its own copies of its materials, darkened
+## through their colour; a shader with a local_light instance uniform takes
+## it directly (ambient and reflections only, as AO).
 func _set_car_light(car: Node3D, value: float) -> void:
 	var state: Dictionary = _car_state.get(car, {})
-	if not state.has("meshes"):
-		if _paint_shader == null:
-			_paint_shader = load("res://scripts/car/car_paint.gdshader")
-		var meshes: Array = []
+	if not state.has("parts"):
+		var parts: Array = []   # [MeshInstance3D, surface or -1 for a shader, material, base colour]
 		var stack: Array[Node] = [car]
 		while not stack.is_empty():
 			var n: Node = stack.pop_back()
 			stack.append_array(n.get_children())
 			var mi := n as MeshInstance3D
-			if mi and mi.mesh and _uses_paint(mi):
-				meshes.append(mi)
-		state.meshes = meshes
+			if mi == null or mi.mesh == null:
+				continue
+			for surf in mi.mesh.get_surface_count():
+				var mat := mi.get_active_material(surf)
+				if mat is ShaderMaterial and (mat as ShaderMaterial).shader \
+						and (mat as ShaderMaterial).shader.code.contains("local_light"):
+					parts.append([mi, -1, null, Color.WHITE])
+					break
+				if mat is StandardMaterial3D:
+					var own := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+					mi.set_surface_override_material(surf, own)
+					parts.append([mi, surf, own, own.albedo_color])
+		state.parts = parts
 		_car_state[car] = state
 	state.light = value
-	# Without the track's shadows (Low), the shade dims the sun on the car as well.
+	# Without the track's shadows the shade dims the sun on the car as well.
 	var direct := 0.0 if (quality >= Quality.MEDIUM and _info.get("confident", false)) else 0.5
 	if quality == Quality.CLASSIC:
 		value = 1.0
 		direct = 0.0
-	for mi: MeshInstance3D in state.meshes:
-		if is_instance_valid(mi):
+	# Through the colour the sun dims too, so take only part of the shade.
+	var tint := lerpf(1.0, value, 0.6)
+	for part: Array in state.parts:
+		var mi: MeshInstance3D = part[0]
+		if not is_instance_valid(mi):
+			continue
+		if part[1] < 0:
 			mi.set_instance_shader_parameter("local_light", value)
 			mi.set_instance_shader_parameter("local_light_direct", direct)
-
-
-func _uses_paint(mi: MeshInstance3D) -> bool:
-	var m := mi.material_override as ShaderMaterial
-	if m and m.shader == _paint_shader:
-		return true
-	for s in mi.mesh.get_surface_count():
-		var sm := mi.get_surface_override_material(s) as ShaderMaterial
-		if sm == null:
-			sm = mi.mesh.surface_get_material(s) as ShaderMaterial
-		if sm and sm.shader == _paint_shader:
-			return true
-	return false
+		else:
+			var base: Color = part[3]
+			(part[2] as StandardMaterial3D).albedo_color = Color(base.r * tint, base.g * tint, base.b * tint, base.a)
 
 
 ## Reads the original's light back out of the track's baked vertex colours.
