@@ -11,7 +11,7 @@ extends RefCounted
 ##   [display]  window_mode, window_size, vsync, msaa, lighting, cars
 ##   [sound]    master, music, effects (0-10, as the original's sliders),
 ##              race_music, music_choice
-##   [hud]      style, glass
+##   [hud]      style, glass, mirror
 ##   [controls] pad_deadzone, and one key and one controller binding per
 ##              driving action (see ACTIONS)
 ##
@@ -39,7 +39,7 @@ const ACTIONS := [
 	["restart", "Restart race", KEY_R, "button:%d" % JOY_BUTTON_BACK],
 ]
 ## Keys that stay with the game and the menus.
-const RESERVED_KEYS := [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_BACKSPACE, KEY_F1, KEY_F2, KEY_TAB, KEY_M]
+const RESERVED_KEYS := [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_BACKSPACE, KEY_F1, KEY_F2, KEY_F4, KEY_TAB, KEY_M]
 const RESERVED_BUTTONS := [JOY_BUTTON_START, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT,
 	JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN]
 
@@ -97,6 +97,7 @@ static var race_music := true
 static var music_choice := 0
 static var hud_style := 0
 static var glass := true
+static var mirror := true
 static var pad_deadzone := 15         # percent
 
 
@@ -133,6 +134,7 @@ static func ensure_loaded() -> void:
 	music_choice = _cfg.get_value("sound", "music_choice", music_choice)
 	hud_style = _cfg.get_value("hud", "style", hud_style)
 	glass = _cfg.get_value("hud", "glass", glass)
+	mirror = _cfg.get_value("hud", "mirror", mirror)
 	pad_deadzone = _cfg.get_value("controls", "pad_deadzone", pad_deadzone)
 	_setup_buses()
 	_setup_actions()
@@ -171,6 +173,7 @@ static func save() -> void:
 	_cfg.set_value("sound", "music_choice", music_choice)
 	_cfg.set_value("hud", "style", hud_style)
 	_cfg.set_value("hud", "glass", glass)
+	_cfg.set_value("hud", "mirror", mirror)
 	_cfg.set_value("controls", "pad_deadzone", pad_deadzone)
 	for a: Array in ACTIONS:
 		_cfg.set_value("controls", a[0] + "_key", key_of(a[0]))
@@ -221,6 +224,7 @@ static func reset_to_defaults(controls_only := false) -> void:
 	music_choice = 0
 	hud_style = 0
 	glass = true
+	mirror = true
 	pad_deadzone = 15
 	apply_audio()
 

@@ -19,7 +19,7 @@ The 1998 pictures are from [IGN's Powerslide video](https://www.youtube.com/watc
 ## What's new
 
 - New ground, skies, lighting, dust, snow and tyre tracks
-- A cockpit for every car, with working gauges
+- A cockpit for every car, with working gauges and a rear-view mirror
 - A modern HUD, widescreen, and keyboard or controller
 - Online races for up to 12 players
 - Any of the new graphics can be turned off in Options

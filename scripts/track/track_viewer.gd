@@ -15,6 +15,7 @@ extends Node3D
 ## chase and chase close. L toggles lighting mode, C puts the free camera
 ## behind your car. F1 cycles the HUD: modern (the original dash strip
 ## only in the bumper view), the original dash in every view, or off.
+## F4 turns the cockpit's mirror on or off.
 ## The track and car menu hides when the lights go green; Tab shows it.
 ## Esc or controller Start pauses the race (scripts/menu/pause_menu.gd):
 ## Resume, Restart race, Quit to main menu (or Quit game when started
@@ -736,7 +737,7 @@ func _physics_process(_delta: float) -> void:
 # --- Controls ---------------------------------------------------------------
 # Driving controls come from GameSettings (Options > Controls): one key and
 # one controller input per action. The d-pad always steers as well. Fixed:
-# Esc / Start pause, Enter / A / B on the results board, F1 F2 M Tab and the
+# Esc / Start pause, Enter / A / B on the results board, F1 F2 F4 M Tab and the
 # free camera keys.
 
 ## -1 left, 1 right, 0 neither, from any controller's d-pad.
@@ -1251,6 +1252,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				GameSettings.save()
 				_recovery_note = "HUD: see-through" if modern_hud.glass else "HUD: solid"
 				_recovery_note_until = Time.get_ticks_msec() + 1200
+			KEY_F4:
+				GameSettings.mirror = not GameSettings.mirror
+				GameSettings.save()
 			KEY_ENTER, KEY_KP_ENTER:
 				if _from_menu and results.visible:
 					_to_menu()
@@ -1301,6 +1305,22 @@ func _in_cockpit() -> bool:
 		and cockpit_hud.available() and not (_finish_handled and _finish_cam != Vector3.ZERO)
 
 
+## Where the rear-view mirror looks from: up by the roof, half way to the
+## tail. It starts at the tail (the camera's near plane), so that a car
+## alongside you stays out of it.
+func _mirror_spot() -> Transform3D:
+	var car: Node3D = car_nodes[_player_index]
+	if not car.has_meta("tail"):
+		var end := Vector3.ZERO
+		for m: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
+			end = end.max((car.global_transform.affine_inverse() * m.global_transform * m.get_aabb()).end)
+		car.set_meta("tail", end)
+		print_verbose("Mirror: %s, car's end at %s" % [_player_folder, end])
+	var corner: Vector3 = car.get_meta("tail")
+	cockpit_hud.mirror.near = corner.z * 0.5
+	return car.global_transform.translated_local(Vector3(0.0, corner.y * 0.9, corner.z * 0.5))
+
+
 func _next_view() -> void:
 	if _camera_mode == "chase":
 		race_cam.next_view()
@@ -1345,6 +1365,7 @@ func _update_chase_camera(_delta: float) -> void:
 	if _in_cockpit():
 		# Tipped down so the road shows above the dashboard.
 		camera.rotate_object_local(Vector3.RIGHT, -deg_to_rad(cockpit_hud.pitch()))
+		cockpit_hud.mirror.look(_mirror_spot(), camera, $WorldEnvironment.environment)
 	car_nodes[_player_index].visible = race_cam.view != RaceCamera.View.BUMPER
 
 

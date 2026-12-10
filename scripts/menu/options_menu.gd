@@ -166,6 +166,8 @@ func _build() -> void:
 				"Modern: gauges in each car's style, standings and mini-map (the original dash in the bumper view). F1 also changes it.")
 			_choice("Modern HUD look", ["See-through", "Solid"], func() -> int: return 0 if GameSettings.glass else 1,
 				func(i: int) -> void: GameSettings.glass = i == 0, "F2 also changes it.")
+			_choice("Rear-view mirror", ["On", "Off"], func() -> int: return 0 if GameSettings.mirror else 1,
+				func(i: int) -> void: GameSettings.mirror = i == 0, "In the cockpit view. F4 also turns it on and off.")
 		4:
 			for a: Array in GameSettings.ACTIONS:
 				_rows.append({"label": a[1], "bind": a[0]})

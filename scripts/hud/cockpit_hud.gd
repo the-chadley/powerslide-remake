@@ -6,6 +6,7 @@ extends Control
 ##   round gauge    revs (needle, red zone, shift lamps) and speed
 ##   small window   gear
 ##   left screen    position, the cars just ahead and behind, mini-map
+##   mirror         the view behind (CockpitMirror)
 ##   right screen   lap, lap time (the last lap's for 3 s after the line), best
 ## Coloured with the car's own ModernHud theme.
 ##
@@ -14,6 +15,7 @@ extends Control
 ##   dial   [centre x, centre y, radius (of the height)]
 ##   left, right, gear   [x, y, width, height]
 ##   pitch  how far to tip the view down so the road clears the dashboard
+##   mirror the colour of the mirror's frame
 ## A car without one keeps the original dash strip. tools/cockpit makes them.
 
 var _modern: ModernHud        # the race, the theme and the map come from here
@@ -21,6 +23,7 @@ var _picture: Texture2D
 var _spots := {}
 var _font: Font
 var _tint := Color.WHITE
+var mirror := CockpitMirror.new()
 
 static var _cache := {}
 
@@ -29,6 +32,7 @@ func _init() -> void:
 	name = "CockpitHud"
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(mirror)
 
 
 ## Call after the modern HUD's setup. tint: the light inside the car.
@@ -38,6 +42,7 @@ func setup(modern: ModernHud, car_folder: String, tint := Color.WHITE) -> void:
 	var c := load_cockpit(car_folder)
 	_picture = c.get("picture")
 	_spots = c.get("spots", {})
+	mirror.set_look(Color.html(_spots.get("mirror", "#1c1c1e")), tint)
 
 
 func available() -> bool:
@@ -68,6 +73,7 @@ static func load_cockpit(car_folder: String) -> Dictionary:
 
 
 func _process(_delta: float) -> void:
+	mirror.visible = GameSettings.mirror and available()
 	if visible:
 		queue_redraw()
 

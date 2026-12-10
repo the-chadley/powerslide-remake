@@ -8,7 +8,8 @@ ones are in assets/cockpits.
 Pictures are <car without spaces>_gemini.jpg. cockpits.json, beside this
 script, gives each one's instruments in picture pixels (dial: centre x, y,
 radius; the rest: left, top, right, bottom) and "bottom", how far down the
-picture to keep (what's under the dashboard is cut, and the sides to match).
+picture to keep (what's under the dashboard is cut, and the sides to match), and "mirror",
+the colour of the rear-view mirror's frame.
 Needs Pillow and numpy.
 """
 import json
@@ -49,7 +50,7 @@ def make(src: Path, dst: Path, spec: dict) -> None:
     img = img.resize(SIZE, Image.LANCZOS, box=(x0, 0, x0 + cw, ch))
     key(img).save(dst.with_suffix(".webp"), quality=90, method=6, alpha_quality=100)
     cx, cy, r = spec["dial"]
-    out = {"dial": [(cx - x0) / cw, cy / ch, r / ch], "pitch": PITCH}
+    out = {"dial": [(cx - x0) / cw, cy / ch, r / ch], "pitch": PITCH, "mirror": spec["mirror"]}
     for k in ("left", "right", "gear"):
         l, t, rt, bt = spec[k]
         out[k] = [(l - x0) / cw, t / ch, (rt - l) / cw, (bt - t) / ch]
