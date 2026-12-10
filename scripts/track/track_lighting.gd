@@ -33,9 +33,10 @@ extends Node
 ##   * Reflections. On Medium and up, a reflection probe that follows your car
 ##     captures the track itself, so the paint reflects the canyon walls
 ##     rather than an empty sky.
-##   * Extras by quality: glow and a finer reflection step (High), ambient
-##     occlusion, screen-space reflections and sharper shadows (Ultra), and a
-##     little distance haze (Medium up).
+##   * Extras by quality: reflections that follow the car smoothly (High),
+##     ambient occlusion, glow on the brightest highlights, screen-space
+##     reflections and sharper shadows (Ultra), and a little distance haze
+##     (Medium up).
 ##
 ## Everything has a fallback for the Compatibility (OpenGL) renderer, which
 ## has no SSAO, SSR or glow there: they are left off and the rest still works.
@@ -152,9 +153,11 @@ func _refresh() -> void:
 	sun.light_color = i.sun_color
 	sun.light_energy = i.sun_energy
 	sun.light_specular = 1.0
-	sun.light_angular_distance = lerpf(1.5, 4.0, 1.0 - i.contrast)   # softer on hazy tracks
+	# Soft edges by blur, not by the sun's size: a sized sun (PCSS) sampled
+	# the shadow so sparsely that it left fine dots all over the paint.
+	sun.light_angular_distance = 0.0
 	sun.shadow_enabled = true
-	sun.shadow_blur = lerpf(1.0, 2.5, 1.0 - i.contrast)
+	sun.shadow_blur = lerpf(1.5, 3.0, 1.0 - i.contrast)   # softer on hazy tracks
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q == Quality.LOW else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = SHADOW_DISTANCE[q]
 	sun.shadow_bias = 0.05
@@ -279,11 +282,11 @@ func _setup_environment(q: int, compat: bool) -> void:
 	e.ssr_fade_in = 0.2
 	e.ssr_fade_out = 2.0
 	e.ssr_depth_tolerance = 0.4
-	e.glow_enabled = q >= Quality.HIGH
+	e.glow_enabled = q >= Quality.ULTRA
 	e.glow_intensity = 0.3
 	e.glow_strength = 1.0
 	e.glow_bloom = 0.0
-	e.glow_hdr_threshold = 1.6
+	e.glow_hdr_threshold = 2.0
 	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	for level in 7:
 		e.set_glow_level(level, 1.0 if level in [2, 3, 4] else 0.0)
@@ -304,10 +307,11 @@ func _setup_environment(q: int, compat: bool) -> void:
 
 
 ## A reflection probe around your car that sees only the track, so the paint
-## reflects the scenery. It moves in steps (25 m on High and Ultra, 40 m on
-## Medium) and is captured once at each.
+## reflects the scenery (not underground, where it only sees dark rock).
 func _setup_probe(q: int, compat: bool) -> void:
-	var want := q >= Quality.MEDIUM and not compat and _baked
+	# Not underground: there the probe sees only dark rock and the paint,
+	# black cars above all, loses the light it needs to read.
+	var want: bool = q >= Quality.MEDIUM and not compat and _baked and not _info.enclosed
 	if not want:
 		if _probe:
 			_probe.queue_free()
@@ -326,10 +330,10 @@ func _setup_probe(q: int, compat: bool) -> void:
 	_probe.intensity = 1.0
 	_probe.blend_distance = 10.0
 	_probe.ambient_mode = ReflectionProbe.AMBIENT_ENVIRONMENT
-	# Captured once at each step rather than every frame: the every-frame
-	# capture uses a fast, noisy filter that speckled the paint.
-	_probe.update_mode = ReflectionProbe.UPDATE_ONCE
-	_probe_step = 25.0 if q >= Quality.HIGH else 40.0
+	# High and Ultra follow the car and capture every frame; Medium moves in
+	# 40 m steps and captures once at each (cheaper, but a step can pop).
+	_probe.update_mode = ReflectionProbe.UPDATE_ALWAYS if q >= Quality.HIGH else ReflectionProbe.UPDATE_ONCE
+	_probe_step = 0.0 if q >= Quality.HIGH else 40.0
 	_probe.top_level = true
 
 
@@ -369,8 +373,11 @@ func _physics_process(_delta: float) -> void:
 	var player: Node3D = get_player.call() if get_player.is_valid() else null
 	if _probe and is_instance_valid(player):
 		var at := player.global_position + Vector3.UP * 2.0
-		at = (at / _probe_step).round() * _probe_step
-		if at.distance_to(_probe.global_position) > 1.0:
+		if _probe_step > 0.0:
+			at = (at / _probe_step).round() * _probe_step
+			if at.distance_to(_probe.global_position) > 1.0:
+				_probe.global_position = at
+		else:
 			_probe.global_position = at
 	# Local light: a few cars a frame, each ten times a second or so.
 	var cars: Array = get_cars.call()
@@ -659,7 +666,8 @@ static func analyse(mesh: ArrayMesh, night_track := false) -> Dictionary:
 	# range that keeps every paint readable; how it splits between sun and
 	# ambient follows the fit where it read a sun.
 	var total := clampf(top_l * 2.2, 1.15, 1.6)
-	var sun_frac := clampf(contrast, 0.5, 0.75) if confident else 0.6
+	# At most 65 % sun, so a car in shade keeps its colour and detail.
+	var sun_frac := clampf(contrast, 0.5, 0.65) if confident else 0.6
 	if night_track:
 		# Floodlights: white light from high up, a dark sky.
 		total = 1.25
