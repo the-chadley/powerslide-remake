@@ -35,7 +35,7 @@ Still open from the original:
 | 2.1 | Graphics settings | Quality presets, render scale with FSR upscaling, anti-aliasing, shadow quality, effects density, field of view for ultrawide, and HDR output (new in Godot 4.7). No ray tracing or DLSS. |
 | 2.2 | Modern lighting on the original art | Started. The tracks keep the 1998 lighting baked into their vertex colours, and the cars are now lit to match it: each track's sun direction, colour and strength and its ambient light are read back out of those colours and set the sun and a tinted sky. Cars cast shadows on the track, the track shades the cars under bridges and in tunnels, and a reflection probe puts the track in the paint. Options > Display > Lighting scales it (Classic, then Low to Ultra). See scripts/track/track_lighting.gd. Next: floodlights on the night Speedway and glowing lamps. |
 | 2.3 | Particle effects | Tyre smoke, dust on dirt, snow spray, sparks on scrapes, exhaust, and weather on some tracks. The physics already knows each wheel's surface. |
-| 2.4 | Cockpit view | A camera inside each car with a modelled dash: working rev needle, speed, gear, lap and position, and no HUD overlay. Start with one cockpit per car class. Placeholder interiors on the original models can come before the HD cars. |
+| 2.4 | Cockpit view | Done. Every car has its own dashboard with working gauges. |
 | 2.5 | Car damage and dirt | Optional. Dirt and snow building up on the paint, scrapes and bent panels. |
 | 2.6 | HD cars | New models with proper materials, one car at a time, matching the original shape and physics points. |
 | 2.7 | HD tracks | Tracks rebuilt over the original layout with new scenery. The biggest job on the roadmap. |

@@ -44,6 +44,8 @@ extends Node3D
 ##   --lighting=<classic|low|medium|high|ultra>  override Options > Display >
 ##                           Lighting (for comparison shots)
 ##   --detail=<original|medium|high>  override Options > Display > Track detail
+##   --cars=<original|hd>    and Options > Display > Cars; --hud=<modern|dash|off>
+##                           the HUD (both for comparison shots)
 ##   --camera=line:<0..1>    a fixed camera beside the racing line, this far
 ##                           round the lap (for comparison shots); no HUD or cars
 ##   --look-back             before the screenshot, pause and look at the ground
@@ -221,6 +223,10 @@ func _ready() -> void:
 			_autopilot = true
 		elif arg.begins_with("--difficulty="):
 			_difficulty = arg.trim_prefix("--difficulty=").to_lower()
+		elif arg.begins_with("--cars="):
+			GameSettings.hd_cars = arg.trim_prefix("--cars=").to_lower() != "original"
+		elif arg.begins_with("--hud="):
+			hud_mode = maxi(["modern", "dash", "off"].find(arg.trim_prefix("--hud=")), 0)
 		elif arg.begins_with("--detail="):
 			_detail_override = TrackDetail.QUALITY_NAMES.map(func(l: String) -> String: return l.to_lower()) \
 				.find(arg.trim_prefix("--detail=").to_lower())
