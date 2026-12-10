@@ -118,7 +118,7 @@ func _track_test(game: GameData, t: Dictionary) -> int:
 		worlds.append(world)
 	var fx := RaceEffects.new()
 	root.add_child(fx)
-	fx.setup(worlds[0].vehicles, col, graph)
+	fx.setup(worlds[0].vehicles, col, graph, game.data, t.folder)
 	# The second car is shown as if it came over the network.
 	var mirror := PhysicsVehicle.new(setup, col, grid[1].pos, grid[1].rot, grid[1].suspension)
 	mirror.remote = true
@@ -155,7 +155,8 @@ func _track_test(game: GameData, t: Dictionary) -> int:
 		printerr("FAIL: effects changed the physics on ", t.folder); f += 1
 	print("  local:  dust=%d smoke=%d exhaust=%d skid=%d (live puffs %d, marks %d)" % [
 		fx.counts.dust, fx.counts.smoke, fx.counts.exhaust, fx.counts.skid, fx.puffs.used(), fx.skids.used()])
-	print("  light: track reference %.2f, under the car at the end %s" % [fx._light_ref, fx._state[0].light])
+	print("  light: track reference %.2f, under the car at the end %s, ground colour %s" % [
+		fx._light_ref, fx._state[0].light, (fx._state[0].ground as Color).to_html(false)])
 	print("  remote: dust=%d smoke=%d exhaust=%d skid=%d" % [
 		fx_remote.counts.dust, fx_remote.counts.smoke, fx_remote.counts.exhaust, fx_remote.counts.skid])
 	if fx.counts.dust + fx.counts.smoke + fx.counts.skid == 0:

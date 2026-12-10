@@ -559,7 +559,7 @@ func _build_grid() -> void:
 	_physics_steps = 0
 	race_cam.reset()
 	audio.setup_race(world.vehicles, car_nodes, car_folders, player, collision.terrains)
-	effects.setup(world.vehicles, collision, PartGraph.load_track(game.data, folder))
+	effects.setup(world.vehicles, collision, PartGraph.load_track(game.data, folder), game.data, folder)
 	_play_music()
 	_player_folder = car_folders[_player_index] if player and _player_index < car_folders.size() else ""
 	if player:
