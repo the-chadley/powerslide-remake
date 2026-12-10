@@ -26,7 +26,8 @@ extends Node3D
 ## results board comes up.
 ##
 ## Command line (after "--"):
-##   --track=<folder>        open this track, e.g. --track=desert
+##   --track=<folder>        open this track, e.g. --track=desert (or its
+##                           name, e.g. --track="Speedway Night Track Parameters")
 ##   --car=<car name>        your car, e.g. --car=mustang
 ##   --skin=<driver>         its paint job, e.g. --skin=pablo
 ##   --difficulty=<easy|medium|hard|insane>  opponents (default medium)
@@ -343,6 +344,8 @@ func _ready() -> void:
 	car_list.select(maxi(0, _index_of(cars, "name", want_car)))
 	_fill_skins(want_skin)
 	var ti := _index_of(tracks, "section", RaceConfig.track_section) if _from_menu else -1
+	if ti < 0:
+		ti = _index_of(tracks, "section", want_track)
 	track_list.select(maxi(0, ti if ti >= 0 else _index_of(tracks, "folder", want_track)))
 	if _from_menu:
 		$UI/Panel.visible = false

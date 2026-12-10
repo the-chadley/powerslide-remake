@@ -12,7 +12,12 @@ from PIL import Image, ImageFilter
 
 P = 16   # wrapped border, so tiling textures still tile
 TEXT = ("wanted", "seaview", "preservation", "shp_logos", "sign1", "sign2", "startline",
-        "snowplow_unique", "tyres", "waterfall", "lt_pole", "wl_bricks", "metal15")
+        "snowplow_unique", "tyres", "waterfall", "lt_pole", "wl_bricks", "metal15",
+        "billboard", "sign", "logo", "burro", "kitty", "welcome", "area_", "d.r.t", "clearance",
+        "radioactive", "cheat", "_code", "_graf", "tarp", "cafe_overhang", "whatson", "construction",
+        "ticketmachines", "timetable", "multilink", "memory_upgrade", "nicks", "impatient", "grafitti",
+        "_mark", "bullseye", "aztek", "finish", "rb_team", "pandg", "raterpilla", "nep_plaza_level_3",
+        "food&wine", "monorail_station", "graffed", "trnsptble")
 
 
 def wrap(im):

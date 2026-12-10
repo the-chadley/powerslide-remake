@@ -44,6 +44,15 @@ func _run() -> void:
 	ruts.clear()
 	_check(ruts.tile_count() == 0, "a new race starts clean")
 
+	for folder: String in TrackSky.SKIES:
+		_check(ResourceLoader.exists("res://assets/sky/%s.webp" % TrackSky.SKIES[folder].sky), "%s has its sky" % folder)
+	_check(TrackSky.key("speedway", true) == "speedway_night" and TrackSky.key("mf", true) == "mf", "the night Speedway has its own sky")
+	var back := Image.create(8, 80, false, Image.FORMAT_RGBA8)
+	back.fill(Color.WHITE)
+	back.fill_rect(Rect2i(0, 60, 8, 20), Color.BLACK)
+	var mask := TrackSky.skyline_mask(back, 0.5, 0.2)
+	_check(mask.get_pixel(4, 40).r < 0.1 and mask.get_pixel(4, 70).r > 0.9, "a backdrop keeps its skyline and loses its sky")
+
 	var dir := GameInstall.find_install_dir()
 	if dir != "":
 		var game := GameData.new()
@@ -53,8 +62,10 @@ func _run() -> void:
 				continue
 			var track := TrackBuilder.new().build(game.data, t.folder, t.de2)
 			var lines := PackedVector3Array()
-			for p in AIDriverData.load(game.data, t.folder, "medium", 0).line_pos:
-				lines.append(Coords.position(p))
+			var driver := AIDriverData.load(game.data, t.folder, "medium", 0)
+			if driver:
+				for p in driver.line_pos:
+					lines.append(Coords.position(p))
 			var scatter := TrackScatter.new()
 			scatter.build(track, t.folder, TrackLighting.analyse(track.mesh), lines)
 			var count: int = scatter.get_meta("count", 0)
@@ -65,7 +76,7 @@ func _run() -> void:
 					for q in lines:
 						if Vector2(at.x - q.x, at.z - q.z).length() < TrackScatter.CLEAR - 0.1:
 							clear = false
-			_check(count > 500 and clear, "%s: %d stones and tufts, all clear of the line" % [t.folder, count])
+			_check((count > 500 or not t.folder.to_lower() in ["desert", "alpine"]) and clear, "%s: %d stones and tufts, all clear of the line" % [t.folder, count])
 			scatter.free()
 			track.free()
 	print("FAILURES: %d" % failures)

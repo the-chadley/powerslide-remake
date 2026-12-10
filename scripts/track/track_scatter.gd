@@ -79,7 +79,8 @@ func build(track: MeshInstance3D, folder: String, info: Dictionary, lines: Packe
 	var total := 0
 	var mesh := track.mesh as ArrayMesh
 	for s in mesh.get_surface_count():
-		var mix: Array = TrackDetail.rule_for(folder.to_lower(), mesh.surface_get_name(s)).get("mix", [])
+		var rule := TrackDetail.rule_for(folder.to_lower(), mesh.surface_get_name(s))
+		var mix: Array = rule.get("mix", []) if rule.get("scatter", true) else []
 		if mix.size() != 1 or not GROUND.has(mix[0][0]):
 			continue
 		var kind: Array = GROUND[mix[0][0]]
