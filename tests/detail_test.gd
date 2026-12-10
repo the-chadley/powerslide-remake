@@ -26,20 +26,20 @@ func _run() -> void:
 	_check(TrackDetail.rule_for("alpine", "al_tx_ice").has("gloss") and TrackDetail.rule_for("desert", "seaview_b").is_empty(), "ice has a rule, a sign doesn't")
 
 	var ruts := TyreTracks.new()
-	ruts.roll(0, Vector3.ZERO, 1.0, 1.0, Vector3.ZERO)
+	ruts.roll(0, Vector3.ZERO, 1.0, 1.0)
 	_check(ruts.tile_count() == 0, "no ruts without a material to show them")
 	ruts._made = true
 	ruts.materials = [ShaderMaterial.new()] as Array[ShaderMaterial]
 	for i in 12:
-		ruts.roll(0, Vector3(-20 + i * 4, 0, 10), 1.0, 1.0, Vector3.ZERO)
+		ruts.roll(0, Vector3(-20 + i * 4, 0, 10), 1.0, 1.0)
 	_check(ruts.tile_count() == 2, "a rut crosses from one tile to the next (%d)" % ruts.tile_count())
-	var px: PackedByteArray = ruts._tiles[Vector2i(0, 0)].px
+	var px: PackedByteArray = ruts.near.tiles[Vector2i(0, 0)]
 	_check(px[20 * TyreTracks.TILE + 10] < 60, "pressed in (%d)" % px[20 * TyreTracks.TILE + 10])
 	_check(px[23 * TyreTracks.TILE + 10] > TyreTracks.FLAT, "with a ridge beside it (%d)" % px[23 * TyreTracks.TILE + 10])
 	_check(px[40 * TyreTracks.TILE + 10] == TyreTracks.FLAT, "and flat ground beyond")
 	var before := ruts.tile_count()
-	ruts.roll(1, Vector3.ZERO, 1.0, 1.0, Vector3.ZERO)
-	ruts.roll(1, Vector3(150, 0, 0), 1.0, 1.0, Vector3.ZERO)
+	ruts.roll(1, Vector3.ZERO, 1.0, 1.0)
+	ruts.roll(1, Vector3(150, 0, 0), 1.0, 1.0)
 	_check(ruts.tile_count() == before, "none when a car is put back on the track")
 	ruts.clear()
 	_check(ruts.tile_count() == 0, "a new race starts clean")

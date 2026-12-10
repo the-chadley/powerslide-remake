@@ -9,8 +9,6 @@ extends Control
 ##   top right     lap, current lap time (the last lap's for 3 s after the
 ##                 line, as on the original dash) and best lap
 ##   bottom right  compact rev dial with speed and gear
-##   top centre    a red arrow pointing the way to go, like the original's
-##                 (it points back if you turn round)
 ## Drawn every frame from
 ## RaceProgress; nothing here affects the race.
 ##
@@ -81,8 +79,8 @@ var _map_points := PackedVector2Array()   # lap line, top-down, unit square
 var _map_scale := 1.0
 var _map_origin := Vector2.ZERO
 var _seg_dir: Array[Vector2] = []         # top-down direction of each segment
-var _arrow := 0.0                         # direction arrow, radians clockwise from ahead
-const ARROW_AHEAD := 120.0                # how far along the lap line it points
+## The mini-map (the viewer leaves it out on the special levels).
+var show_map := true
 var _font: Font
 ## See-through instruments, like the floating gauges of modern racers:
 ## faces and plates let the track show through. Toggled in the viewer (F2).
@@ -255,7 +253,6 @@ func setup(vehicle: PhysicsVehicle, race: RaceProgress, track: LapTrack, names: 
 	_race = race
 	_track = track
 	_names = names
-	_arrow = 0.0
 	_map_points.clear()
 	_seg_dir.clear()
 	if track == null:
@@ -285,36 +282,8 @@ func _top(p: Vector3) -> Vector2:
 	return (Vector2(p.x, -p.z) - _map_origin) * _map_scale
 
 
-func _process(delta: float) -> void:
-	if _vehicle and _race and _track:
-		_update_direction(delta)
+func _process(_delta: float) -> void:
 	queue_redraw()
-
-
-## The direction arrow, as the original's red arrow: it points at the lap
-## line a little way ahead, so it swings round ahead of a bend and points
-## back if you turn round.
-func _update_direction(delta: float) -> void:
-	var t := _race.player()
-	var seg := t.segment()
-	var n := _track.size()
-	var on_line := _track.project(seg, _vehicle.pos)
-	var left := ARROW_AHEAD + on_line.distance_to(_track.positions[seg])
-	var q := seg
-	var target := _track.positions[(seg + 1) % n]
-	for k in n:
-		if left <= _track.seg_len[q]:
-			var a := _track.positions[q]
-			var b := _track.positions[(q + 1) % n]
-			target = a.lerp(b, left / maxf(_track.seg_len[q], 0.001))
-			break
-		left -= _track.seg_len[q]
-		q = (q + 1) % n
-		target = _track.positions[q]
-	var fwd := Vector2(_vehicle.rot.z.x, _vehicle.rot.z.z).normalized()
-	var d := Vector2(target.x - _vehicle.pos.x, target.z - _vehicle.pos.z)
-	var want := atan2(d.dot(Vector2(fwd.y, -fwd.x)), d.dot(fwd))
-	_arrow = lerp_angle(_arrow, want, 1.0 - exp(-delta * 8.0))
 
 
 func _draw() -> void:
@@ -330,9 +299,8 @@ func _draw() -> void:
 		return
 	_draw_standings(u)
 	_draw_lap(vw, u)
-	if _track:
+	if _track and show_map:
 		_draw_map(vh, u)
-		_draw_direction(vw, vh, u)
 
 
 ## A riveted plate: rusted steel frame around a dark, readable centre.
@@ -621,29 +589,3 @@ func _textured_circle(c: Vector2, r: float, tex: Texture2D, col: Color) -> void:
 		draw_colored_polygon(pts, col)
 
 
-func _draw_direction(vw: float, vh: float, u: float) -> void:
-	# A thick red arrow, tipped forward a little as if it lay flat ahead of
-	# the car (the original's was a 3D arrow above the track).
-	var c := Vector2(vw * 0.5, 92.0 * u)
-	var rot := Transform2D(_arrow, Vector2.ZERO)
-	var squash := Vector2(1.4, 0.9)
-	var shape := PackedVector2Array([Vector2(0, -52), Vector2(40, -6), Vector2(16, -6), Vector2(16, 44),
-		Vector2(-16, 44), Vector2(-16, -6), Vector2(-40, -6)])
-	var pts := PackedVector2Array()
-	var shadow := PackedVector2Array()
-	for p in shape:
-		var q := (rot * p) * squash * u
-		pts.append(c + q)
-		shadow.append(c + q + Vector2(0, 7 * u))
-	# Fixed triangles (the head as a fan from the tip, then the shaft), not
-	# draw_colored_polygon: four of the arrow's points sit on one line, and
-	# Godot's triangulator rejects the shape at a few angles ("Invalid polygon
-	# data, triangulation failed").
-	var tris := PackedInt32Array([0, 1, 2, 0, 2, 5, 0, 5, 6, 2, 3, 4, 2, 4, 5])
-	var ci := get_canvas_item()
-	RenderingServer.canvas_item_add_triangle_array(ci, tris, shadow,
-		PackedColorArray([Color(0.25, 0.0, 0.0, 0.85)]))
-	RenderingServer.canvas_item_add_triangle_array(ci, tris, pts,
-		PackedColorArray([Color(0.92, 0.1, 0.06)]))
-	pts.append(pts[0])
-	draw_polyline(pts, Color(1.0, 0.55, 0.45), 2.5 * u, true)

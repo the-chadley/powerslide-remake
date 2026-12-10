@@ -89,9 +89,10 @@ var counts := {"dust": 0, "smoke": 0, "exhaust": 0, "skid": 0}
 func _init(q := Quality.HIGH) -> void:
 	name = "RaceEffects"
 	puffs = PuffPool.new(4096)
-	skids = SkidPool.new(2048)
+	skids = SkidPool.new(32768)
 	add_child(puffs)
 	add_child(skids)
+	tracks.threaded = true
 	quality = q
 	_rng.randomize()
 
@@ -207,7 +208,7 @@ func _step_car(v: PhysicsVehicle, st: Dictionary, camera_pos: Vector3, density: 
 		var ruts := tracks.active() and soft > TyreTracks.SOFT_FROM
 		# The rear wheels follow the front ones: far cars need only those.
 		if ruts and (rear or lod > 0.9):
-			tracks.roll(index * 4 + q, contact, wr * 0.45, (0.35 + 0.35 * slip) * (0.5 + 0.8 * soft), camera_pos)
+			tracks.roll(index * 4 + q, contact, wr * 0.45, (0.35 + 0.35 * slip) * (0.5 + 0.8 * soft))
 		else:
 			tracks.lift(index * 4 + q)
 
@@ -230,7 +231,7 @@ func _step_car(v: PhysicsVehicle, st: Dictionary, camera_pos: Vector3, density: 
 				_emit_smoke(contact, vel, up, wr, s)
 
 		# Skid marks.
-		if slip > SKID_FROM and lod > 0.2 and not ruts:
+		if slip > SKID_FROM and not ruts:
 			var from: Vector3 = st.skid_from[q]
 			if from == Vector3.INF:
 				st.skid_from[q] = contact

@@ -1,18 +1,18 @@
 class_name SkidPool
 extends MultiMeshInstance3D
 ## Skid marks: short flat strips laid on the track under sliding wheels, kept
-## in a ring in one MultiMesh and faded out by the shader as they age.
+## in a ring in one MultiMesh. They stay for the whole race: only when the ring
+## is full do the oldest fade away, as new ones are laid.
 ##
 ## Per instance: the transform places a 1x1 strip (X across the tyre, Z along
 ## the mark, Y the track's normal); the colour is the mark's colour and
-## strength; custom data is (birth time, unused...).
+## strength; custom data is (its place in the ring, 0 to 1).
 
 const SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, blend_mix, shadows_disabled;
 
-uniform float now;
-uniform float life = 25.0;
+uniform float at;
 
 varying float v_alpha;
 
@@ -21,8 +21,9 @@ vec3 to_linear(vec3 c) {
 }
 
 void vertex() {
-	float age = now - INSTANCE_CUSTOM.x;
-	v_alpha = COLOR.a * clamp(1.0 - age / life, 0.0, 1.0) * step(0.0, age);
+	// How far back round the ring (0 newest, 1 next to be replaced).
+	float age = fract(at - INSTANCE_CUSTOM.x);
+	v_alpha = COLOR.a * (age > 0.998 ? 1.0 : 1.0 - smoothstep(0.9, 0.99, age));
 }
 
 void fragment() {
@@ -36,17 +37,14 @@ void fragment() {
 """
 
 var capacity := 0
-var now := 0.0
-var lifetime := 25.0
 var _next := 0
 var _used := 0
 var _mat: ShaderMaterial
 
 
-func _init(count: int, life := 25.0) -> void:
+func _init(count: int) -> void:
 	name = "SkidMarks"
 	capacity = maxi(count, 1)
-	lifetime = life
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	custom_aabb = AABB(Vector3.ONE * -1e5, Vector3.ONE * 2e5)
@@ -56,7 +54,6 @@ func _init(count: int, life := 25.0) -> void:
 	shader.code = SHADER
 	_mat = ShaderMaterial.new()
 	_mat.shader = shader
-	_mat.set_shader_parameter("life", life)
 	# Before the puffs (PuffPool), so smoke covers the marks.
 	_mat.render_priority = 0
 	plane.material = _mat
@@ -89,7 +86,7 @@ func add(a: Vector3, b: Vector3, normal: Vector3, width: float, color: Color, li
 	var basis := Basis(side * width, n, dir * length * 1.08)
 	multimesh.set_instance_transform(_next, Transform3D(basis, (a + b) * 0.5 + n * lift))
 	multimesh.set_instance_color(_next, color)
-	multimesh.set_instance_custom_data(_next, Color(now, 0, 0, 0))
+	multimesh.set_instance_custom_data(_next, Color(float(_next) / capacity, 0, 0, 0))
 	_next = (_next + 1) % capacity
 	if _used < capacity:
 		_used += 1
@@ -102,9 +99,9 @@ func clear() -> void:
 	multimesh.visible_instance_count = 0
 
 
-func advance(delta: float) -> void:
-	now += delta
-	_mat.set_shader_parameter("now", now)
+## Once a frame.
+func advance(_delta: float) -> void:
+	_mat.set_shader_parameter("at", float(_next) / capacity)
 
 
 func used() -> int:
