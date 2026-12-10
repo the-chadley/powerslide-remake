@@ -25,9 +25,6 @@
 *.its
 *.de2
 
-# --- HD car models (generated from the game's art; never commit) ---
-/hd_cars/
-
 # --- Build output ---
 /build/
 /out/
@@ -64,6 +61,3 @@ Desktop.ini
 /android/
 *.translation
 # export_presets.cfg is committed: it holds no signing keys (keep it that way)
-
-# --- Sharpened copies of the original textures (tools/upscale_textures.py) ---
-/hd_textures/

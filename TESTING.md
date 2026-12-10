@@ -10,7 +10,7 @@ Thanks for helping test. This is a fan remake of Ratbag's Powerslide (1998), mai
 
 ## Install
 
-1. Download the zip for your system from the release page and unzip it anywhere.
+1. Download the zip for your system from the release page and unzip all of it anywhere. Keep the `hd_cars` and `hd_textures` folders next to the game: they hold the new cars and textures.
 2. Run `PowerslideRemake.exe` (Windows) or `PowerslideRemake.x86_64` (Linux).
 3. The remake looks for Powerslide in your Steam libraries and in GOG's usual folders. If it can't find the game, click **Find my Powerslide folder** and choose the folder that holds `data.pf`. For example, a Steam copy is in `...\steamapps\common\Powerslide`.
 

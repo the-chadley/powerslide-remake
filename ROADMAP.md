@@ -2,7 +2,7 @@
 
 The plan for the remake, as of December 2026. Phase 1 restores everything the 1998 game could do. Phase 2 makes it look like a modern game. Phase 3 takes it beyond Windows.
 
-Every visual change keeps a "Classic" switch, so the original look is never lost. The remake never ships the original game's files: it reads them from the player's own copy.
+Every visual change keeps a "Classic" switch, so the original look is never lost. The remake reads the original game's files from the player's own copy. It ships HD cars and sharpened textures made from that art.
 
 ## Phase 1: the full original game (done)
 
@@ -69,7 +69,7 @@ The remake can read every original mesh, so each car and track can be exported t
 
 Start with one simple car and one short track to prove the pipeline. A quicker middle step is AI-upscaling the original textures into a local folder on the player's machine.
 
-New assets made for the remake can live in the repo. Anything derived from the original files stays on the player's machine.
+New assets made for the remake can live in the repo. So do the finished HD cars and sharpened textures, though they're made from the original's art. The original game's own files stay out.
 
 ## Phase 3: more platforms
 

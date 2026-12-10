@@ -1,6 +1,5 @@
 """Sharpens a track's original textures, four times larger (eight for the
-small ones), into hd_textures/ (never committed: they come from the original's
-art, so they stay on this PC).
+small ones), into hd_textures/.
 
   python tools/upscale_textures.py <folder of <track>/<texture>.png> <realesrgan-ncnn-vulkan> <track>...
 

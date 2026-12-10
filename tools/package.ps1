@@ -1,6 +1,7 @@
 # Builds the tester zips: Windows and Linux (and macOS with -Mac).
 # Needs Godot 4.7.2 and its export templates. The zips hold the remake's
-# program and TESTING.md only, never any original Powerslide file.
+# program, its HD cars and textures and TESTING.md, never the original
+# game's own files.
 #
 #   pwsh tools/package.ps1            # Windows + Linux
 #   pwsh tools/package.ps1 -Mac       # also macOS (untested)
@@ -41,6 +42,7 @@ foreach ($t in $targets) {
         Where-Object { $_ -match "ERROR|WARNING" } | ForEach-Object { Write-Host "  $_" }
     if (-not (Test-Path (Join-Path $out $t.File))) { throw "Export failed: $($t.Preset)" }
     Copy-Item (Join-Path $root "TESTING.md") $out
+    foreach ($hd in "hd_cars", "hd_textures") { Copy-Item -Recurse (Join-Path $root $hd) $out }
     $zip = Join-Path $dist $t.Zip
     if (Test-Path $zip) { Remove-Item -Force $zip }
     Compress-Archive -Path (Join-Path $out "*") -DestinationPath $zip

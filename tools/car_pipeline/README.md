@@ -13,7 +13,7 @@ Needs: ComfyUI with the TRELLIS.2 and BiRefNet nodes, Blender 5.3, Godot 4.7, Po
 | `mesh` | TRELLIS.2 makes one 3D model from the 3/4 front picture, one from the 3/4 rear | 16 min |
 | `finish` | Blender joins them, splits off the wheels, fits the game's measurements, reduces, paints, exports | 1 min |
 
-Copy a finished car into the game's `hd_cars/<car>/` folder (also ignored by git) to see it.
+Copy a finished car into the game's `hd_cars/<car>/` folder to see it.
 
 Results go to `$CAR_WORK/<car>/build_nb/` (`build/` from Qwen); the finished car is `4_final/<car>.glb` with nodes `Body`, `WheelFront`, `WheelRear` (wheels: right-hand side, outer face +X; turn 180 degrees about Y for the left).
 

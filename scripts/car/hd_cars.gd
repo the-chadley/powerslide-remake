@@ -1,9 +1,8 @@
 class_name HdCars
 extends RefCounted
 ## Rebuilt car models, read from a local hd_cars folder (beside project.godot,
-## or beside the game's executable). They are generated from the player's own
-## game files, so they are never part of the repository; a car without one is
-## drawn with its original model.
+## or beside the game's executable). A car without one is drawn with its
+## original model.
 ##
 ##   hd_cars/<car>/<car>.glb                        Body, WheelFront, WheelRear
 ##   hd_cars/<car>/skins/<driver>_<part>.jpg        that driver's paint job
@@ -22,7 +21,8 @@ static var _skins := {}
 
 
 static func folder() -> String:
-	for dir: String in [ProjectSettings.globalize_path("res://hd_cars"), OS.get_executable_path().get_base_dir().path_join("hd_cars")]:
+	for dir: String in [ProjectSettings.globalize_path("res://hd_cars"), OS.get_executable_path().get_base_dir().path_join("hd_cars"),
+			OS.get_executable_path().get_base_dir().path_join("../../../hd_cars").simplify_path()]:  # beside a Mac .app
 		if DirAccess.dir_exists_absolute(dir):
 			return dir
 	return ""

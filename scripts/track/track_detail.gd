@@ -438,7 +438,8 @@ static func _relief(img: Image) -> Texture2D:
 ## The sharpened copy of a texture on this PC, or null.
 static func _sharp_image(folder: String, tex_name: String) -> Image:
 	for root: String in [ProjectSettings.globalize_path("res://hd_textures"),
-			OS.get_executable_path().get_base_dir().path_join("hd_textures"), "user://hd_textures"]:
+			OS.get_executable_path().get_base_dir().path_join("hd_textures"),
+			OS.get_executable_path().get_base_dir().path_join("../../../hd_textures").simplify_path(), "user://hd_textures"]:
 		var path := root.path_join(folder).path_join(tex_name + ".jpg")
 		if FileAccess.file_exists(path):
 			var img := Image.load_from_file(path)
