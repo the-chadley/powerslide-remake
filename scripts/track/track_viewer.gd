@@ -92,6 +92,7 @@ var lap_track: LapTrack
 var race: RaceProgress
 var race_hud: RaceHud
 var modern_hud: ModernHud
+var cockpit_hud: CockpitHud
 ## 0 modern, 1 original dash, 2 off.
 var hud_mode := 0
 const HUD_MODES := ["Modern HUD", "Original dash", "HUD off"]
@@ -287,6 +288,9 @@ func _ready() -> void:
 	modern_hud.glass = GameSettings.glass
 	$UI.add_child(modern_hud)
 	$UI.move_child(modern_hud, 0)
+	cockpit_hud = CockpitHud.new()
+	$UI.add_child(cockpit_hud)
+	$UI.move_child(cockpit_hud, 0)
 	fox_hud = FoxHud.new()
 	fox_hud.visible = false
 	$UI.add_child(fox_hud)
@@ -609,6 +613,7 @@ func _build_grid() -> void:
 		car_folders[me] if me >= 0 and me < car_folders.size() else "",
 		car_drivers[me] if me >= 0 and me < car_drivers.size() else "",
 		map_brain.line_pos if map_brain else PackedVector3Array())
+	cockpit_hud.setup(modern_hud, _player_folder, Color(0.5, 0.52, 0.6) if lighting._info.get("night", false) or lighting._info.get("enclosed", false) else Color.WHITE)
 	if _autopilot:
 		_give_player_to_ai()
 	if _drive_seconds > 0.0:
@@ -1257,7 +1262,9 @@ func _process(delta: float) -> void:
 		_fox_marker.visible = not fox.is_over()
 	if player:
 		var bumper := _camera_mode == "chase" and race_cam.view == RaceCamera.View.BUMPER
-		race_hud.dash_visible = hud_mode == 1 or (hud_mode == 0 and bumper)
+		var cockpit := _in_cockpit()
+		cockpit_hud.visible = cockpit
+		race_hud.dash_visible = hud_mode == 1 or (hud_mode == 0 and bumper and not cockpit)
 		modern_hud.visible = hud_mode == 0 and not bumper
 		hud.visible = false
 		hud.text = "%3d   gear %s   %4.0f rpm      %s" % [roundi(player.speedometer()), _gear_name(), player.engine.rpm,
@@ -1278,6 +1285,13 @@ func _process(delta: float) -> void:
 	if dir != Vector3.ZERO:
 		var mult := 4.0 if Input.is_key_pressed(KEY_SHIFT) else 1.0
 		camera.translate(dir.normalized() * speed * mult * delta)
+
+
+## In the in-car view with the modern HUD, sitting in a car that has a
+## cockpit (and not watching from the finish camera).
+func _in_cockpit() -> bool:
+	return hud_mode == 0 and _camera_mode == "chase" and race_cam.view == RaceCamera.View.BUMPER \
+		and cockpit_hud.available() and not (_finish_handled and _finish_cam != Vector3.ZERO)
 
 
 func _next_view() -> void:
@@ -1321,6 +1335,9 @@ func _update_chase_camera(_delta: float) -> void:
 		return
 	var f := Engine.get_physics_interpolation_fraction()
 	camera.transform = _cam_prev.interpolate_with(_cam_cur, f)
+	if _in_cockpit():
+		# Tipped down so the road shows above the dashboard.
+		camera.rotate_object_local(Vector3.RIGHT, -deg_to_rad(cockpit_hud.pitch()))
 	car_nodes[_player_index].visible = race_cam.view != RaceCamera.View.BUMPER
 
 
