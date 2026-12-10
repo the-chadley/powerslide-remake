@@ -79,10 +79,15 @@ var _probe: ReflectionProbe
 var _probe_step := 40.0
 var _env: Environment
 var _sky_mat: ProceduralSkyMaterial
+## The new sky's entry in TrackSky.SKIES, or {} for the plain one.
+var _sky := {}
 ## Car node -> {"meshes": [GeometryInstance3D], "light": smoothed local light}.
 var _car_state := {}
 var _tick := 0
 var _materials := {}   # StandardMaterial3D -> ShaderMaterial
+## The track's high detail (TrackDetail.Quality), and the folder it's from.
+var detail := TrackDetail.Quality.OFF
+var track_folder := ""
 
 var _baked_shader: Shader
 
@@ -117,6 +122,8 @@ func setup(scene_sun: DirectionalLight3D, scene_env: WorldEnvironment) -> void:
 ## Lights a newly loaded track. baked is false when its materials are lit by
 ## the scene rather than showing their baked lighting.
 func apply(track: MeshInstance3D, baked := true, section := "") -> void:
+	if _track != track:
+		_materials.clear()
 	_track = track
 	_baked = baked
 	_car_state.clear()
@@ -128,6 +135,22 @@ func apply(track: MeshInstance3D, baked := true, section := "") -> void:
 
 func set_quality(q: int) -> void:
 	quality = clampi(q, 0, Quality.ULTRA) as Quality
+	_refresh()
+
+
+## The track's materials that can show tyre ruts.
+func rut_materials() -> Array[ShaderMaterial]:
+	var out: Array[ShaderMaterial] = []
+	if _track and _baked:
+		for s in _track.mesh.get_surface_count():
+			var m := _track.get_surface_override_material(s) as ShaderMaterial
+			if m and m.get_shader_parameter("has_splat"):
+				out.append(m)
+	return out
+
+
+func set_detail(d: int) -> void:
+	detail = d as TrackDetail.Quality
 	_refresh()
 
 
@@ -173,6 +196,8 @@ func _refresh() -> void:
 	RenderingServer.directional_shadow_atlas_set_size(SHADOW_ATLAS[q], true)
 	RenderingServer.directional_soft_shadow_filter_set_quality(SHADOW_FILTER[q])
 
+	_sky = TrackSky.entry(track_folder, i.night) if detail != TrackDetail.Quality.OFF \
+			and _baked and TrackDetail.supported() else {}
 	_setup_track_shade(q)
 	_setup_track_materials()
 	_setup_environment(q, compat)
@@ -231,13 +256,24 @@ func _setup_track_materials() -> void:
 		var src := _track.mesh.surface_get_material(s) as StandardMaterial3D
 		if src == null:
 			continue
-		var mat: ShaderMaterial = _materials.get(src)
+		var key := [src, detail]
+		var mat: ShaderMaterial = _materials.get(key)
 		if mat == null:
-			mat = ShaderMaterial.new()
-			mat.shader = _baked_shader
-			mat.set_shader_parameter("albedo_tex", src.albedo_texture)
+			if not _sky.is_empty():
+				mat = TrackSky.backdrop(_sky, _track.mesh.surface_get_name(s), src.albedo_texture)
+			if mat == null:
+				mat = TrackDetail.material(track_folder, _track.mesh.surface_get_name(s), src.albedo_texture, detail)
+			if mat == null:
+				mat = ShaderMaterial.new()
+				mat.shader = _baked_shader
+				mat.set_shader_parameter("albedo_tex", src.albedo_texture)
 			mat.set_shader_parameter("albedo_color", src.albedo_color)
-			_materials[src] = mat
+			_materials[key] = mat
+		if mat.shader != _baked_shader:
+			mat.set_shader_parameter("sun_dir", _info.sun_dir)
+			mat.set_shader_parameter("sun_color", _info.sun_color)
+			mat.set_shader_parameter("sky_color", _info.sky_horizon)
+			mat.set_shader_parameter("sun_share", clampf(_info.contrast, 0.4, 0.75) if _info.confident else 0.4)
 		mat.set_shader_parameter("shadow_strength", _info.shadow_strength)
 		mat.set_shader_parameter("shadow_tint", _info.shadow_tint)
 		_track.set_surface_override_material(s, mat)
@@ -296,6 +332,7 @@ func _setup_environment(q: int, compat: bool) -> void:
 	# No haze: some tracks paint their own sky into the scenery (the sunset
 	# on Devil's Elbow), and distance haze greyed it out.
 	e.fog_enabled = false
+	e.sky.sky_material = _sky_mat
 	e.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	e.fog_light_color = i.fog_color
 	e.fog_light_energy = 1.0
@@ -304,6 +341,21 @@ func _setup_environment(q: int, compat: bool) -> void:
 	e.fog_aerial_perspective = 0.4
 	e.fog_sky_affect = 0.0
 	e.volumetric_fog_enabled = false
+	if not _sky.is_empty():
+		var mat := TrackSky.material(_sky, i.sun_dir, i.ground)
+		if mat:
+			e.sky.sky_material = mat
+		# The new skies blend into it, so here haze does no harm.
+		if _sky.has("haze"):
+			e.fog_enabled = true
+			e.fog_mode = Environment.FOG_MODE_DEPTH
+			e.fog_light_color = _sky.haze[2]
+			e.fog_sun_scatter = 0.0
+			e.fog_aerial_perspective = 0.0
+			e.fog_density = _sky.haze[0]
+			e.fog_depth_begin = 60.0
+			e.fog_depth_end = _sky.haze[1]
+			e.fog_depth_curve = 0.8
 	e.sdfgi_enabled = false
 	world_env.environment = e
 

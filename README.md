@@ -53,6 +53,8 @@ Packaging for testers: `pwsh tools/package.ps1` exports Windows and Linux builds
 
 Videos: the original's FMVs (the Ratbag logo and intro at start-up, the trophy for winning a championship and a clip for each fruit award) are Cinepak AVIs inside gameshell.pf, which Godot can't play. The first time each is needed it is converted to Ogg Theora with FFmpeg into the game's user folder (`%APPDATA%/Godot/app_userdata/Powerslide Remake/fmv`), never into the project. FFmpeg is found on PATH or where winget installs it (`winget install Gyan.FFmpeg`), or set `[video] ffmpeg=<path>` in settings.cfg; without it the videos are skipped. Any key skips a clip, Esc or B skips them all, and Options > Game > Intro videos turns the start-up ones off.
 
+Track detail (Options > Display): High and Medium lay new sand, snow, mud, tarmac and rock over the original track textures, light their bumps by the track's own sun, and give walls and signs relief; High adds depth to the ground, tyre ruts in soft ground, and stones and dry grass. Both also replace the painted skies with photographed ones and add haze towards the horizon. What each texture is made of is in `RULES` (scripts/track/track_detail.gd), and each track's sky in `SKIES` (scripts/track/track_sky.gd). The materials and skies are CC0, from Poly Haven. Sharpened copies of the original textures, if you make them (tools/upscale_textures.py, with Real-ESRGAN), are read from `hd_textures/`; they come from the original's art, so they are never committed.
+
 Records: each track keeps the original's table of the 12 best laps, starting with its own made-up drivers and times from `hiscores.str`. As in the original, a finished race (or time trial) enters your best lap under your name (Options > Game), supercars don't count, and night Speedway shares Speedway's table. The remake also keeps your best lap on each track in each car and your best race time for each number of laps, and shows them on the track and car screens. Saved to `user://save.cfg`, next to the settings.
 
 Options (main menu or pause menu): Game (your name, manual or automatic gears, starting camera, pause on focus loss), Display (windowed, borderless or exclusive fullscreen, window size, V-sync, anti-aliasing, and lighting quality; the game is locked to 60 fps, the physics rate), Sound (master, music and effects volume, music in races, and which of the original's tunes plays), HUD (style and see-through look) and Controls (one key and one controller input per driving action, rebindable, plus the stick dead zone). LB / RB or Page Up / Down switch tabs. Settings are saved to `user://settings.cfg` (on Windows `%APPDATA%/Godot/app_userdata/Powerslide Remake/settings.cfg`); F1, F2, M and the view key change and save them in a race too.
@@ -101,7 +103,7 @@ Crash recovery (a modern extra, not in the original): a car that stays upside do
 
 ## Credits
 
-The file format readers, physics and AI are ported from [powerslideremake](https://github.com/dm999/powerslideremake) by Dmitry Polubotko, MIT licence, (c) 2024. Powerslide is (c) Ratbag Games / GT Interactive; this project contains none of its assets.
+Ground materials (assets/ground) are packed from CC0 textures by [Poly Haven](https://polyhaven.com). The file format readers, physics and AI are ported from [powerslideremake](https://github.com/dm999/powerslideremake) by Dmitry Polubotko, MIT licence, (c) 2024. Powerslide is (c) Ratbag Games / GT Interactive; this project contains none of its assets.
 
 ## License
 

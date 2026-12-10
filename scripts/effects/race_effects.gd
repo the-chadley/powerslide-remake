@@ -51,6 +51,8 @@ var quality := Quality.HIGH:
 
 var puffs: PuffPool
 var skids: SkidPool
+## Ruts in soft ground, where the track is drawn in high detail.
+var tracks := TyreTracks.new()
 var part_graph := PartGraph.new()
 
 var _cars: Array[PhysicsVehicle] = []
@@ -119,6 +121,7 @@ func clear() -> void:
 		puffs.clear()
 	if skids:
 		skids.clear()
+	tracks.clear()
 	for s in _state:
 		s.prev_pos = Vector3.INF
 		for q in 4:
@@ -150,10 +153,11 @@ func step(camera_pos: Vector3) -> void:
 		return
 	var density := 1.0 if quality == Quality.HIGH else 0.4
 	for i in mini(_cars.size(), _state.size()):
-		_step_car(_cars[i], _state[i], camera_pos, density)
+		_step_car(_cars[i], _state[i], camera_pos, density, i)
+	tracks.update(camera_pos)
 
 
-func _step_car(v: PhysicsVehicle, st: Dictionary, camera_pos: Vector3, density: float) -> void:
+func _step_car(v: PhysicsVehicle, st: Dictionary, camera_pos: Vector3, density: float, index := 0) -> void:
 	var root := v.root_transform()
 	var r := float(v.setup.wheel_radius[0])
 	# Velocity from how far the car moved this step (works for every car,
@@ -187,6 +191,7 @@ func _step_car(v: PhysicsVehicle, st: Dictionary, camera_pos: Vector3, density: 
 		var c: Dictionary = contacts[q]
 		if not c.hit:
 			st.skid_from[q] = Vector3.INF
+			tracks.lift(index * 4 + q)
 			continue
 		var slide := maxf(lateral, absf(absf(wheel_v) - speed))
 		var slip := clampf(slide / SLIP_FULL, 0.0, 1.0)
@@ -197,6 +202,14 @@ func _step_car(v: PhysicsVehicle, st: Dictionary, camera_pos: Vector3, density: 
 		var rear := q < 2
 		var surf := part_graph.surface(c.terrain)
 		var soft := softness[c.terrain] if c.terrain >= 0 and c.terrain < softness.size() else 0.0
+
+		# Ruts: deeper in softer ground, and when sliding.
+		var ruts := tracks.active() and soft > TyreTracks.SOFT_FROM
+		# The rear wheels follow the front ones: far cars need only those.
+		if ruts and (rear or lod > 0.9):
+			tracks.roll(index * 4 + q, contact, wr * 0.45, (0.35 + 0.35 * slip) * (0.5 + 0.8 * soft), camera_pos)
+		else:
+			tracks.lift(index * 4 + q)
 
 		# Dust, gravel, snow: some just from rolling on it at speed, more
 		# when sliding, as much as the track's curve says. The softer the
@@ -217,7 +230,7 @@ func _step_car(v: PhysicsVehicle, st: Dictionary, camera_pos: Vector3, density: 
 				_emit_smoke(contact, vel, up, wr, s)
 
 		# Skid marks.
-		if slip > SKID_FROM and lod > 0.2:
+		if slip > SKID_FROM and lod > 0.2 and not ruts:
 			var from: Vector3 = st.skid_from[q]
 			if from == Vector3.INF:
 				st.skid_from[q] = contact
