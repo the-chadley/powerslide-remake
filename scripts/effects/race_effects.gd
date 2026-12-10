@@ -71,8 +71,8 @@ var _tex_folder := ""
 var _ground_cache := {}   # texture index -> average Color
 ## How far dust leans from the track's particle colour towards the ground's
 ## own texture colour, and how much brighter it is than that mix.
-const DUST_GROUND := 0.6
-const DUST_LIFT := 1.12
+const DUST_GROUND := 0.75
+const DUST_LIFT := 1.05
 ## How often (in physics steps) each car looks up the light under it.
 const LIGHT_EVERY := 4
 ## Ground whose baked light is at least this bright counts as full light;
@@ -257,7 +257,7 @@ func _emit_smoke(at: Vector3, car_vel: Vector3, up: Vector3, r: float, strength:
 	var vel := car_vel * _rng.randf_range(0.1, 0.25) + up * r * _rng.randf_range(1.0, 3.0) + spread * r * 1.5
 	var c := SMOKE_COLOR
 	c.a *= 0.5 + strength * 0.5
-	puffs.emit(at + up * r * 0.5, vel, _lit(c), _lit(SMOKE_END), _rng.randf_range(1.8, 3.0),
+	puffs.emit(at + up * r * 0.9, vel, _lit(c), _lit(SMOKE_END), _rng.randf_range(1.8, 3.0),
 		r * 1.2, r * _rng.randf_range(5.0, 7.0), 1.6, -r * 0.6)
 	counts.smoke += 1
 
