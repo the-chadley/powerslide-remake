@@ -1,0 +1,316 @@
+class_name RaceEffects
+extends Node3D
+## What the cars throw up and leave behind: dust, gravel and snow off the
+## wheels, tyre smoke on hard ground, skid marks and exhaust puffs.
+##
+## Cosmetic only. It reads the cars' state after each physics step and never
+## writes to it, so it can't change a race or a network game. Cars driven on
+## another machine (PhysicsVehicle.remote) don't run wheel physics here, so
+## their wheels are touched against the track locally to find the surface,
+## and their wheel spin is worked out from the spin the network sends.
+##
+## What each surface throws up, and in what colours, comes from the track's
+## own partgraph.txt in the player's install (see PartGraph). Hard surfaces
+## that throw nothing up give tyre smoke instead when a wheel slides or
+## spins hard enough.
+##
+## Sizes and speeds are set in wheel radii so they suit the game's units.
+
+enum Quality { OFF, LOW, HIGH }
+const QUALITY_NAMES := ["Off", "Low", "High"]
+
+## Slip (in speedometer units, as RaceAudio measures tyre noise) at which a
+## wheel counts as fully sliding.
+const SLIP_FULL := 90.0
+## Above this much slip a hard surface starts to smoke.
+const SMOKE_FROM := 0.45
+## Above this much slip a wheel leaves a mark.
+const SKID_FROM := 0.3
+## Puffs per physics step from a fully sliding rear wheel at High.
+const DUST_RATE := 1.6
+const SMOKE_RATE := 0.9
+const SMOKE_COLOR := Color(0.86, 0.86, 0.84, 0.42)
+const SMOKE_END := Color(0.72, 0.72, 0.72)
+const EXHAUST_COLOR := Color(0.32, 0.31, 0.3, 0.3)
+const EXHAUST_END := Color(0.55, 0.55, 0.55)
+## A surface's "roll" (terrain.txt) that counts as fully soft: the softest
+## ground on most of the original's tracks.
+const ROLL_SOFTEST := 0.0017
+const SKID_TARMAC := Color(0.05, 0.05, 0.05, 0.55)
+
+var quality := Quality.HIGH:
+	set(q):
+		quality = q
+		visible = q != Quality.OFF
+		if q == Quality.OFF:
+			clear()
+
+var puffs: PuffPool
+var skids: SkidPool
+var part_graph := PartGraph.new()
+
+var _cars: Array[PhysicsVehicle] = []
+var _track: TrackCollision
+var _state: Array[Dictionary] = []
+var _rng := RandomNumberGenerator.new()
+var _dist := [0.0]
+## Per terrain type, 0 (hard) to 1 (softest on this track); see _softness_table.
+var softness := PackedFloat32Array()
+## Counters for tests: puffs emitted by kind.
+var counts := {"dust": 0, "smoke": 0, "exhaust": 0, "skid": 0}
+
+
+func _init(q := Quality.HIGH) -> void:
+	name = "RaceEffects"
+	puffs = PuffPool.new(4096)
+	skids = SkidPool.new(2048)
+	add_child(puffs)
+	add_child(skids)
+	quality = q
+	_rng.randomize()
+
+
+func setup(cars: Array[PhysicsVehicle], track: TrackCollision, graph: PartGraph) -> void:
+	_cars = cars
+	_track = track
+	part_graph = graph if graph else PartGraph.new()
+	softness = _softness_table(track, part_graph)
+	_state.clear()
+	for v in cars:
+		_state.append(_new_state(v))
+	clear()
+
+
+func clear() -> void:
+	if puffs:
+		puffs.clear()
+	if skids:
+		skids.clear()
+	for s in _state:
+		s.prev_pos = Vector3.INF
+		for q in 4:
+			s.skid_from[q] = Vector3.INF
+
+
+func _new_state(v: PhysicsVehicle) -> Dictionary:
+	var acc := PackedFloat32Array()
+	acc.resize(4)
+	var spin := PackedFloat32Array()
+	spin.resize(4)
+	for q in 4:
+		spin[q] = v.w_spin[q]
+	return {"prev_pos": Vector3.INF, "vel": Vector3.ZERO, "dust": acc.duplicate(),
+		"smoke": acc.duplicate(), "exhaust": 0.0, "gear": v.engine.gear, "prev_spin": spin,
+		"skid_from": [Vector3.INF, Vector3.INF, Vector3.INF, Vector3.INF]}
+
+
+func _process(delta: float) -> void:
+	puffs.advance(delta)
+	skids.advance(delta)
+
+
+## Call once per physics step after the cars have moved. camera_pos thins
+## out the effects of cars far from the camera.
+func step(camera_pos: Vector3) -> void:
+	if quality == Quality.OFF or _track == null:
+		return
+	var density := 1.0 if quality == Quality.HIGH else 0.4
+	for i in mini(_cars.size(), _state.size()):
+		_step_car(_cars[i], _state[i], camera_pos, density)
+
+
+func _step_car(v: PhysicsVehicle, st: Dictionary, camera_pos: Vector3, density: float) -> void:
+	var root := v.root_transform()
+	var r := float(v.setup.wheel_radius[0])
+	# Velocity from how far the car moved this step (works for every car,
+	# including ones that arrive over the network).
+	var prev: Vector3 = st.prev_pos
+	st.prev_pos = root.origin
+	if prev == Vector3.INF or prev.distance_to(root.origin) > r * 40.0:
+		# First step, or the car was put back on the track.
+		st.vel = Vector3.ZERO
+		for q in 4:
+			st.skid_from[q] = Vector3.INF
+			st.prev_spin[q] = v.w_spin[q]
+		return
+	var vel: Vector3 = (root.origin - prev) * PhysicsWorld.STEP_HZ
+	st.vel = vel
+
+	var d := camera_pos.distance_to(root.origin)
+	var lod := clampf(r * 90.0 / maxf(d, 0.001), 0.12, 1.0) * density
+	var right := root.basis.x
+	var up := root.basis.y
+	# Sideways slide in speedometer units.
+	var to_speedo := 58.0 / (PhysicsWorld.STEP_HZ * maxf(v.setup.velocity_scale, 0.0001))
+	var lateral := absf(vel.dot(right)) * to_speedo
+	var speed := v.speedometer()
+
+	var contacts := _contacts(v)
+	for q in 4:
+		var wheel_v := _wheel_velocity(v, st, q)
+		var c: Dictionary = contacts[q]
+		if not c.hit:
+			st.skid_from[q] = Vector3.INF
+			continue
+		var slide := maxf(lateral, absf(absf(wheel_v) - speed))
+		var slip := clampf(slide / SLIP_FULL, 0.0, 1.0)
+		var wheel := root * v.wheel_local_transform(q)
+		var wr := float(v.setup.wheel_radius[q])
+		var contact := wheel.origin - up * wr
+		var normal: Vector3 = c.normal
+		var rear := q < 2
+		var surf := part_graph.surface(c.terrain)
+		var soft := softness[c.terrain] if c.terrain >= 0 and c.terrain < softness.size() else 0.0
+
+		# Dust, gravel, snow: some just from rolling on it at speed, more
+		# when sliding, as much as the track's curve says. The softer the
+		# ground, the more it throws up, even when just rolling.
+		var roll := clampf(speed / 220.0, 0.0, 1.0) * (0.15 + 0.45 * soft)
+		var amount := part_graph.amount(c.terrain, maxf(slip, roll))
+		if amount > 0.0:
+			st.dust[q] += amount * DUST_RATE * (0.5 + 1.3 * soft) * lod * (1.0 if rear else 0.45)
+			while st.dust[q] >= 1.0:
+				st.dust[q] -= 1.0
+				_emit_dust(contact, vel, up, root.basis.z, wr, surf, slip, soft)
+		elif slip > SMOKE_FROM and soft < 0.5:
+			# Hard ground: tyre smoke.
+			var s := (slip - SMOKE_FROM) / (1.0 - SMOKE_FROM)
+			st.smoke[q] += s * SMOKE_RATE * lod * (1.0 if rear else 0.5)
+			while st.smoke[q] >= 1.0:
+				st.smoke[q] -= 1.0
+				_emit_smoke(contact, vel, up, wr, s)
+
+		# Skid marks.
+		if slip > SKID_FROM and lod > 0.2:
+			var from: Vector3 = st.skid_from[q]
+			if from == Vector3.INF:
+				st.skid_from[q] = contact
+			elif from.distance_squared_to(contact) > wr * wr * 0.8:
+				var col := SKID_TARMAC
+				if surf.visible:
+					var base: Color = surf.color_start
+					col = Color(base.r * 0.45, base.g * 0.45, base.b * 0.45, 0.5)
+				col.a *= clampf((slip - SKID_FROM) / 0.3, 0.25, 1.0)
+				skids.add(from, contact, normal, wr * 0.7, col, wr * 0.04)
+				counts.skid += 1
+				st.skid_from[q] = contact
+		else:
+			st.skid_from[q] = Vector3.INF
+
+	_step_exhaust(v, st, root, r, lod)
+
+
+## Puffs from the wheels: thrown back and up, picking up some of the car's
+## speed, in the surface's colours.
+func _emit_dust(at: Vector3, car_vel: Vector3, up: Vector3, backwards: Vector3, r: float,
+		surf: Dictionary, slip: float, soft: float) -> void:
+	var back := -car_vel.normalized() if car_vel.length_squared() > r * r else backwards
+	var spread := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.2, 1), _rng.randf_range(-1, 1))
+	var vel := car_vel * _rng.randf_range(0.15, 0.4) + back * r * _rng.randf_range(2.0, 6.0) \
+		+ up * r * _rng.randf_range(3.0, 7.0) * (0.6 + slip) + spread * r * 2.5
+	var start: Color = surf.color_start
+	start.a = _rng.randf_range(0.45, 0.7)
+	var pos := at + up * r * 0.3 + spread * r * 0.3
+	puffs.emit(pos, vel, start, surf.color_end, _rng.randf_range(0.8, 1.6),
+		r * _rng.randf_range(0.9, 1.4), r * _rng.randf_range(3.5, 5.5) * (0.8 + 0.5 * soft), 2.2, r * 6.0)
+	counts.dust += 1
+
+
+func _emit_smoke(at: Vector3, car_vel: Vector3, up: Vector3, r: float, strength: float) -> void:
+	var spread := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(0, 1), _rng.randf_range(-1, 1))
+	var vel := car_vel * _rng.randf_range(0.1, 0.25) + up * r * _rng.randf_range(1.0, 3.0) + spread * r * 1.5
+	var c := SMOKE_COLOR
+	c.a *= 0.5 + strength * 0.5
+	puffs.emit(at + up * r * 0.5, vel, c, SMOKE_END, _rng.randf_range(1.8, 3.0),
+		r * 1.2, r * _rng.randf_range(6.0, 9.0), 1.6, -r * 0.6)
+	counts.smoke += 1
+
+
+## A faint haze at high revs and a darker puff on each gear change.
+func _step_exhaust(v: PhysicsVehicle, st: Dictionary, root: Transform3D, r: float, lod: float) -> void:
+	var gear := v.engine.gear
+	var shifted: bool = gear != st.gear and v.race_started
+	st.gear = gear
+	var revving := v.engine.rpm > 7200.0 and (v.throttle > 0.5 or v.remote)
+	if not shifted and not revving:
+		st.exhaust = 0.0
+		return
+	# Behind the back axle, near the ground, in the middle.
+	var rear := (v.setup.wheel_connection[0] + v.setup.wheel_connection[1]) * 0.5
+	rear.z -= r * 1.6
+	rear.y += r * 0.4
+	var at := root * Coords.position(rear)
+	var back := root.basis.z   # Godot's -Z is the car's forward
+	var n := 0
+	if shifted:
+		n = 3
+	else:
+		st.exhaust += 0.12 * lod
+		while st.exhaust >= 1.0:
+			st.exhaust -= 1.0
+			n += 1
+	for k in n:
+		var c := EXHAUST_COLOR
+		if shifted:
+			c.a = 0.45
+		var vel: Vector3 = st.vel * 0.6 + back * r * _rng.randf_range(2.0, 4.0) \
+			+ Vector3(_rng.randf_range(-1, 1), _rng.randf_range(0, 1), _rng.randf_range(-1, 1)) * r
+		puffs.emit(at, vel, c, EXHAUST_END, _rng.randf_range(0.6, 1.1), r * 0.5, r * 2.5, 3.0, -r * 1.0)
+		counts.exhaust += 1
+
+
+## How soft each terrain type is, 0 (hard) to 1, from the track's
+## terrain.txt: its rolling resistance ("roll", which drags the wheels in the
+## physics too) on one fixed scale for every track, so the same ground
+## scores the same everywhere. Hard surfaces (tarmac, ice, metal) smoke when
+## the tyres slide; soft ones (sand, mud, snow) throw up more spray. Surfaces
+## that the track's partgraph gives no particles count as hard.
+static func _softness_table(track: TrackCollision, graph: PartGraph) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(PartGraph.TYPES)
+	if track == null or track.terrains.is_empty():
+		return out
+	for i in PartGraph.TYPES:
+		if graph.surface(i).visible:
+			out[i] = clampf(float(track.terrain(i).roll) / ROLL_SOFTEST, 0.0, 1.0)
+	return out
+
+
+## Which wheels touch the ground, on what terrain type, and the ground's
+## normal (world space). Local cars already know from their physics step;
+## remote cars are touched against the track here.
+func _contacts(v: PhysicsVehicle) -> Array:
+	var out := []
+	if not v.remote:
+		for q in 4:
+			out.append({"hit": v.w_collided[q], "terrain": v.w_terrain[q],
+				"normal": Coords.position(v.w_avg_normal[q])})
+		return out
+	var reach := 0.0
+	for q in 4:
+		reach = maxf(reach, v.setup.wheel_connection[q].length() + v.setup.wheel_radius[q] * 2.0 + v.setup.max_travel)
+	# The physics gathers triangles again before each car's own step, so
+	# borrowing the track's scratch lists between steps is safe.
+	_track.gather(v.pos, v.pos + v.rot * v.setup.core_base, reach)
+	for q in 4:
+		var r := float(v.setup.wheel_radius[q]) * 1.3
+		var centre := v.pos + v.rot * (v.setup.wheel_connection[q] - Vector3(0, v.w_susp_height[q], 0))
+		var hit := _track.collide_sphere(centre, r, 0.00001, centre, r * 1.5, _dist)
+		if hit < 0:
+			out.append({"hit": false, "terrain": -1, "normal": Vector3.UP})
+			continue
+		var t := _track.terrain_type_at(hit, centre)
+		out.append({"hit": true, "terrain": t, "normal": Coords.position(_track.found_normal[hit])})
+	return out
+
+
+## The wheel's rim speed in the physics' own units. Remote cars only send
+## their spin angle, so it is worked out from how far that turned.
+func _wheel_velocity(v: PhysicsVehicle, st: Dictionary, q: int) -> float:
+	var spin := v.w_spin[q]
+	var turned := wrapf(spin - st.prev_spin[q], -PI, PI)
+	st.prev_spin[q] = spin
+	if not v.remote:
+		return v.w_velocity[q]
+	var k := v.setup.inv_mass * 1.27 / maxf(float(v.setup.wheel_radius[q]), 0.0001)
+	return turned / k if k != 0.0 else 0.0

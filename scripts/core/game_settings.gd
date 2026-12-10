@@ -84,6 +84,8 @@ static var window_size := Vector2i(1600, 900)
 static var vsync := true
 static var msaa := 1
 static var lighting := -1             # LIGHTING; -1 picks one for the renderer
+## Dust, snow, smoke and skid marks: 0 off, 1 low, 2 high (RaceEffects.Quality).
+static var effects_quality := 2
 static var master := 10
 static var music := 7                 # the original's defaults: 7 of 10
 static var effects := 7
@@ -117,6 +119,7 @@ static func ensure_loaded() -> void:
 	vsync = _cfg.get_value("display", "vsync", vsync)
 	msaa = _cfg.get_value("display", "msaa", msaa)
 	lighting = _cfg.get_value("display", "lighting", lighting)
+	effects_quality = clampi(int(_cfg.get_value("display", "effects", effects_quality)), 0, 2)
 	master = _cfg.get_value("sound", "master", master)
 	music = _cfg.get_value("sound", "music", music)
 	effects = _cfg.get_value("sound", "effects", effects)
@@ -152,6 +155,7 @@ static func save() -> void:
 		_cfg.erase_section_key("display", "max_fps")
 	_cfg.set_value("display", "msaa", msaa)
 	_cfg.set_value("display", "lighting", lighting)
+	_cfg.set_value("display", "effects", effects_quality)
 	_cfg.set_value("sound", "master", master)
 	_cfg.set_value("sound", "music", music)
 	_cfg.set_value("sound", "effects", effects)

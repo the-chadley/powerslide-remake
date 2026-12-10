@@ -141,6 +141,9 @@ func _build() -> void:
 				func() -> int: return TrackLighting.default_quality() if GameSettings.lighting < 0 else GameSettings.lighting,
 				func(i: int) -> void: GameSettings.lighting = i,
 				"Sun, sky and shadows matched to each track's original lighting. Low: car shadows. Medium: adds shadows from the track and reflections of it in the paint. High: smoother reflections. Ultra: ambient occlusion, glow, sharper shadows and screen-space reflections. Classic: as before.")
+			_choice("Effects", RaceEffects.QUALITY_NAMES, func() -> int: return GameSettings.effects_quality,
+				func(i: int) -> void: GameSettings.effects_quality = i,
+				"Dust, snow spray, tyre smoke, skid marks and exhaust. Low draws fewer.")
 		2:
 			_slider("Master volume", func() -> int: return GameSettings.master, func(v: int) -> void: GameSettings.master = v)
 			_slider("Music volume", func() -> int: return GameSettings.music, func(v: int) -> void: GameSettings.music = v)
