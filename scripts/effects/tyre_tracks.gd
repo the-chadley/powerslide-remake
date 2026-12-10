@@ -28,6 +28,7 @@ class Level:
 	var texture := Texture2DArray.new()
 	var tiles := {}    # Vector2i -> PackedByteArray
 	var dirty := {}    # Vector2i of tiles to upload
+	var marked := {}   # layers of the texture that aren't flat
 	var origin := Vector2i(1 << 20, 0)
 
 	func _init(size: float) -> void:
@@ -220,8 +221,12 @@ func _show(l: Level, camera: Vector3, uniform: String) -> void:
 			m.set_shader_parameter(uniform, o)
 	for t: Vector2i in changed:
 		if window.has_point(t):
-			var img := Image.create_from_data(TILE, TILE, false, Image.FORMAT_R8, l.tiles[t]) if l.tiles.has(t) else _flat_image
-			l.texture.update_layer(img, posmod(t.y, WINDOW) * WINDOW + posmod(t.x, WINDOW))
+			var layer := posmod(t.y, WINDOW) * WINDOW + posmod(t.x, WINDOW)
+			if l.tiles.has(t):
+				l.texture.update_layer(Image.create_from_data(TILE, TILE, false, Image.FORMAT_R8, l.tiles[t]), layer)
+				l.marked[layer] = true
+			elif l.marked.erase(layer):
+				l.texture.update_layer(_flat_image, layer)
 	l.dirty = {}
 
 

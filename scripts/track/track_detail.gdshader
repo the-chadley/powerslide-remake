@@ -32,6 +32,17 @@ uniform bool has_splat = false;
 uniform sampler2D relief_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool has_relief = false;
 uniform float relief_strength = 1.0;
+// What buildings are made of: normal, colour (0.5 = same), roughness. And how
+// far out each bit of the wall stands, from the texture's brightness.
+uniform sampler2DArray wall_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform int wall_layer = -1;
+uniform vec4 wall_params = vec4(14.0, 1.0, 1.0, 0.0);
+uniform bool wall_turn = false;
+uniform sampler2D height_tex : filter_linear_mipmap, repeat_enable;
+uniform bool has_height = false;
+uniform vec2 height_range = vec2(0.0, 1.0);
+uniform float wall_depth = 0.0;
+uniform bool wall_glass = false;
 // How much coarser to read the original's colours (its fine grain gives way
 // to the new material's), and gloss for ice and the like.
 uniform float base_bias = 0.0;
@@ -135,6 +146,27 @@ void add_layer(int id, vec2 p, vec2 dx, vec2 dy, float w, inout vec4 det, inout 
 	nr += w * vec3((n.xy * 2.0 - 1.0 + vec2(b_img.x, -b_img.y) * 0.8) * lp.z, n.z);
 }
 
+// 0 (set right back) to 1 (level with the wall).
+float wall_height(vec2 uv, vec2 dx, vec2 dy) {
+	return smoothstep(height_range.x, mix(height_range.x, height_range.y, 0.75), textureGrad(height_tex, uv, dx, dy).r);
+}
+
+// The wall's grain, seen along one axis: slope, colour, roughness.
+vec4 wall_grain(vec2 p, vec2 dx, vec2 dy) {
+	vec2 q = wall_turn ? vec2(p.y, -p.x) : p;
+	vec2 qx = wall_turn ? vec2(dx.y, -dx.x) : dx;
+	vec2 qy = wall_turn ? vec2(dy.y, -dy.x) : dy;
+	float s = wall_params.x;
+	vec4 a = textureGrad(wall_tex, vec3(q / s, float(wall_layer)), qx / s, qy / s);
+	// A larger copy, so the tiling doesn't show.
+	float s2 = s * 4.3;
+	vec4 b = textureGrad(wall_tex, vec3(q / s2 + 0.37, float(wall_layer)), qx / s2, qy / s2);
+	vec2 n = (a.xy * 2.0 - 1.0) + (b.xy * 2.0 - 1.0) * 0.8;
+	n.y = -n.y;   // along p now, which runs down
+	n = wall_turn ? vec2(-n.y, n.x) : n;
+	return vec4(n * wall_params.y, a.b * b.b * 4.0, (a.a + b.a) * 0.5);
+}
+
 void fragment() {
 	vec3 N = normalize(wnormal);
 	vec3 to_cam = CAMERA_POSITION_WORLD - wpos;
@@ -142,7 +174,43 @@ void fragment() {
 	vec3 V = to_cam / max(dist, 0.001);
 	vec3 S = normalize(sun_dir);
 
-	vec3 base = texture(albedo_tex, UV, base_bias).rgb * albedo_color.rgb;
+	// Windows and the like are set back into their wall.
+	vec2 uv = UV;
+	vec2 uvx = dFdx(UV);
+	vec2 uvy = dFdy(UV);
+	float wall_h = 1.0;
+	if (has_height) {
+		float vn = dot(V, N);
+		float near = 1.0 - smoothstep(250.0, 500.0, dist);
+		if (wall_depth > 0.0 && near > 0.01 && vn > 0.08) {
+			vec3 p1 = dFdx(wpos);
+			vec3 p2 = dFdy(wpos);
+			vec3 q1 = cross(p2, N);
+			vec3 q2 = cross(N, p1);
+			float det = dot(p1, q1);
+			if (abs(det) > 1e-12) {
+				vec3 slide = -(V - N * vn) / max(vn, 0.3) * wall_depth * near;
+				vec2 go = vec2(dot(q1 * uvx.x + q2 * uvy.x, slide), dot(q1 * uvx.y + q2 * uvy.y, slide)) / det;
+				float at = 1.0;
+				float prev = 1.0;
+				float prev_gap = 0.0;
+				for (int k = 0; k < 10; k++) {
+					float gap = wall_height(uv + go * (1.0 - at), uvx, uvy) - at;
+					if (gap >= 0.0) {
+						at = mix(at, prev, clamp(gap / max(gap - prev_gap, 0.0001), 0.0, 1.0));
+						break;
+					}
+					prev_gap = gap;
+					prev = at;
+					at = max(at - 0.1, 0.0);
+				}
+				uv += go * (1.0 - at);
+			}
+		}
+		wall_h = wall_height(uv, uvx, uvy);
+	}
+
+	vec3 base = textureGrad(albedo_tex, uv, uvx * exp2(base_bias), uvy * exp2(base_bias)).rgb * albedo_color.rgb;
 	vec3 baked = srgb_to_linear(COLOR.rgb);
 
 	vec3 n = N;
@@ -292,8 +360,40 @@ void fragment() {
 		vec3 B = q1 * t1.y + q2 * t2.y;
 		float flip = dot(cross(p1, p2), N) < 0.0 ? -1.0 : 1.0;
 		float m = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20)) * flip;
-		vec2 r = texture(relief_tex, UV).xy * 2.0 - 1.0;
+		vec2 r = textureGrad(relief_tex, uv, uvx, uvy).xy * 2.0 - 1.0;
 		n = normalize(n + (T * m * r.x - B * m * r.y) * relief_strength);
+	}
+
+	float wall_gloss = 0.0;
+	if (wall_layer >= 0) {
+		vec3 dx = dFdx(wpos);
+		vec3 dy = dFdy(wpos);
+		vec3 tri = pow(abs(N), vec3(6.0));
+		tri /= tri.x + tri.y + tri.z;
+		vec3 slope = vec3(0.0);
+		vec2 cr = vec2(0.0);
+		if (tri.x > 0.04) {
+			vec4 w = wall_grain(vec2(wpos.z, -wpos.y), vec2(dx.z, -dx.y), vec2(dy.z, -dy.y));
+			slope += vec3(0.0, -w.y, w.x) * tri.x;
+			cr += w.zw * tri.x;
+		}
+		if (tri.y > 0.04) {
+			vec4 w = wall_grain(wpos.xz, dx.xz, dy.xz);
+			slope += vec3(w.x, 0.0, w.y) * tri.y;
+			cr += w.zw * tri.y;
+		}
+		if (tri.z > 0.04) {
+			vec4 w = wall_grain(vec2(wpos.x, -wpos.y), vec2(dx.x, -dx.y), vec2(dy.x, -dy.y));
+			slope += vec3(w.x, -w.y, 0.0) * tri.z;
+			cr += w.zw * tri.z;
+		}
+		cr /= tri.x * step(0.04, tri.x) + tri.y * step(0.04, tri.y) + tri.z * step(0.04, tri.z);
+		// Not on the glass.
+		float solid = wall_glass ? smoothstep(0.2, 0.7, wall_h) : 1.0;
+		n = normalize(n + slope * solid);
+		detail *= mix(1.0, cr.x, wall_params.z * solid);
+		wall_gloss = wall_params.w * (1.0 - cr.y) * solid;
+		g = max(g, wall_gloss);
 	}
 
 	// Relief light: what the sun gives these bumps against the flat surface.
@@ -318,6 +418,19 @@ void fragment() {
 		float spec = pow(max(dot(n, H), 0.0), power) * (power + 8.0) / 25.0 * step(0.0, dot(N, S));
 		c += sun_color * spec * g * fres * sun_here * 1.5;
 		c = mix(c, srgb_to_linear(sky_color) * mix(0.4, 1.0, sun_here), clamp(fres * g * 0.8, 0.0, 0.6));
+	}
+	if (wall_glass) {
+		// Windows: the sky in them, more at a glancing angle, less where the
+		// original's light says it is dark.
+		float pane = 1.0 - smoothstep(0.1, 0.45, wall_h);
+		// Each pane sits a little differently.
+		vec3 gn = normalize(N + (vec3(hash13(floor(wpos / 9.0)), hash13(floor(wpos / 9.0) + 5.0), hash13(floor(wpos / 9.0) + 9.0)) - 0.5) * 0.05);
+		vec3 rd = reflect(-V, gn);
+		float gf = 0.1 + 0.9 * pow(1.0 - max(dot(gn, V), 0.0), 5.0);
+		vec3 sky = srgb_to_linear(sky_color) * mix(0.25, 1.0, smoothstep(-0.05, 0.3, rd.y));
+		float there = mix(0.25, 1.0, sun_here);
+		c = mix(c, sky * there, pane * clamp(gf, 0.0, 0.7));
+		c += sun_color * pow(max(dot(rd, S), 0.0), 400.0) * pane * sun_here * 2.0;
 	}
 	if (snowish > 0.01 && dist < 70.0) {
 		// Snow crystals: a few tiny facets flash as you pass.

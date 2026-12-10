@@ -24,6 +24,10 @@ func _run() -> void:
 	var splat := TrackDetail.splat_image(img, [[TrackDetail.ASPHALT, TrackDetail.TAR_C], [TrackDetail.SAND, TrackDetail.SAND_C]])
 	_check(splat.get_pixel(20, 64).r > 0.95 and splat.get_pixel(108, 64).g > 0.95, "splat map tells tarmac from sand")
 	_check(TrackDetail.rule_for("alpine", "al_tx_ice").has("gloss") and TrackDetail.rule_for("desert", "seaview_b").is_empty(), "ice has a rule, a sign doesn't")
+	_check(TrackDetail.wall_for("desert", "hs_walls")[0] == TrackDetail.STONE, "a brick house is brick")
+	_check(TrackDetail.wall_for("desert", "seaview_b").is_empty() and TrackDetail.wall_for("desert", "sandt3dcopy").is_empty(), "a sign or the sand is not a wall")
+	for l: String in TrackDetail.WALL_LAYERS:
+		_check(load("res://assets/walls/%s.webp" % l) is Texture2D, "wall material " + l)
 
 	var ruts := TyreTracks.new()
 	ruts.roll(0, Vector3.ZERO, 1.0, 1.0)

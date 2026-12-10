@@ -180,12 +180,69 @@ const RULES := {
 ## Not walls: lamps and the like, left alone.
 const PLAIN := ["*halogen*", "*_bg_*", "*bgobject*", "*sky*"]
 
+## Buildings and other made things get the grain of what they are made of
+## (assets/walls), by texture name (wildcards; first match wins, so signs and
+## painted pictures come first, as NONE). Besides the material: deep (how far
+## dark bits such as windows are set back, in world units), glass (true: the
+## dark bits reflect the sky), turn (true: the grain runs level).
+const WALL_LAYERS := ["concrete", "wood", "metal", "stone", "plaster"]
+enum { CONCRETE, WOOD, METAL, STONE, PLASTER, NONE }
+## Tile size in world units (about 5 to the metre), normal strength, colour
+## strength, gloss.
+const WALL_PARAMS: Array[Vector4] = [
+	Vector4(13, 1.3, 1.0, 0.0),
+	Vector4(9, 1.3, 1.0, 0.04),
+	Vector4(16, 1.2, 1.0, 0.3),
+	Vector4(9, 1.1, 0.9, 0.0),
+	Vector4(16, 1.2, 1.0, 0.06),
+]
+const WALLS := [
+	[NONE, {}, ["*sign*", "*billboard*", "*logo*", "*graf*", "*_code", "*cheat*", "*wanted*", "defaulttexture",
+		"*light*", "*clock_face*", "*whatson*", "*ticketmachines*", "*timetable*", "*finish*", "*marker*", "*vine*",
+		"*tarp*", "*snowtop*", "*waterfall*", "*snake*", "*level_3*", "*city_central*", "*background*",
+		"*timer*", "*sky*", "*mountains*", "*cloud*", "*arrow*", "mf_tx_fences*", "*treerings*", "*bark0*", "*seats_*", "lights"]],
+	# Dark windows in bright buildings.
+	[PLASTER, {"deep": 1.2, "glass": true}, ["rc_tx_residential_*window*", "rc_tx_smallshops1c_wallwindow", "rc_tx_smallshops1b_front",
+		"rc_tx_smallshops3a_windows", "rc_tx_firestation_*", "rc_tx_casino_walltop", "rc_tx_museum_*level"]],
+	[STONE, {"deep": 0.8, "glass": true}, ["rc_tx_smallshops1a_*win"]],
+	[CONCRETE, {"deep": 1.6, "glass": true}, ["rc_tx_corporate1_outer_wall", "rc_tx_corporate2_uppertile*", "rc_tx_corporate3_window*",
+		"rc_tx_genericbuilding*", "rc_tx_corporate7_window", "rc_tx_corporate8_window", "rc_tx_technologycentre_uppertile",
+		"rc_tx_smallshops2b_win", "rc_tx_smallshops2b_centreglass"]],
+	[METAL, {"deep": 0.6, "glass": true}, ["fact_wins", "stunt_tx_window", "stunt_tx_steel_wall_windows", "ms_tx_crusher_second_floor",
+		"*hex_window*", "*hexwindows*", "*neptuneplaza_window*", "*micro_cola_window", "gs3_glass*", "*crane_window*"]],
+	[CONCRETE, {"deep": 0.4, "glass": true}, ["stunt_tx_warehouse_viewing", "gs_o_wall*"]],
+	# Wood.
+	[WOOD, {"deep": 0.4, "turn": true}, ["al_tx_chalet*", "al_tx_hutside*", "luge_tx_chalet*", "*police_woodfloor*"]],
+	[WOOD, {"deep": 0.4}, ["mf_tx_shed*", "*_shedwood*", "*pumpshed*", "*woodb*", "*wood*", "*hut_underoof*", "luge_tx_fence", "*bridge_rail*",
+		"mf_tx_bridge_left", "mf_tx_bridge_right", "rc_tx_cinema_centrewins", "rc_tx_smallshops1c_door", "seating1f", "seats", "wr_roof",
+		"ms_tx_support*", "luge_tx_bridge", "*_wood_x_beams"]],
+	# Brick and stone.
+	[STONE, {"deep": 0.5}, ["hs_*", "church*", "warechurch", "wl_bricks", "wtow_sides", "*brick*", "*bridge_rock*", "*carpark_innerwall*", "*police_wall*",
+		"*museum_roof*", "*casino_wallmid*", "*casino_entry*", "al_tx_bridge*", "*corporate7_ damaged*", "*technologycentre_con*",
+		"nu_tx_cliff*", "*corporate2_tiled*", "ms_tx_retainning_wall"]],
+	# Metal.
+	[METAL, {"deep": 0.35}, ["fact_*", "red roof", "tk_side", "wr_*", "metal15", "aircon", "stunt_tx_*steel*", "stunt_tx_galv*", "stunt_tx_warehouse_lower",
+		"stunt_tx_train", "stunt_tx_walkway*", "stunt_tx_lift", "*galvanised*", "*armco*", "*shed*", "*steel*", "*tin3*", "*vent*", "*aircon*",
+		"*iron*", "*conveyor*", "*conveyer*", "*truck*", "*train*", "*metal*", "*crane*", "*lift*", "*door*", "*pipe*", "*beam*", "*girder*", "*duct*",
+		"*grill*", "*raterpilla*", "*snowplow*", "*garagedoor*", "*radioactive*", "*monorail*", "*fan_*", "*fence*", "*reinforce*", "*dumpster*",
+		"*phone*", "*bin_*", "*postbox*", "*signalbox*", "*trafficlight*", "*aluminium*", "*smallshops1b_roof*", "*worldtrade_wall*", "speed_w_walls*",
+		"roof_hole", "gs7_*", "nu_tx_*", "fh2_tx_*", "foxnhounds_tx_tall*", "foxnhounds_tx_groove", "foxnhounds_tx_corp*", "*neutopia*",
+		"*tunnel_wall_blue*", "lt_pole", "*trnsptble*", "*halogen*", "*_hut_gutter*"]],
+	# Painted walls.
+	[PLASTER, {}, ["shp_*", "*residential*", "*smallshops*", "*corporate7*", "*cinema*", "*casino*", "*firestation*", "*shoppingcenter*",
+		"foxnhounds_tx_yellow*", "*constructionwall*", "ms_tx_crusher_lower*"]],
+	# The rest of these tracks' walls.
+	[CONCRETE, {}, ["rc_tx_*", "dam_tx_*", "ms_tx_*", "mf_tx_tunnel*", "stunt_tx_*", "foxnhounds_tx_*", "wtow_*", "divider*", "barriersigns",
+		"al_tx_tunnel*", "al_tx_barrier", "*wall*", "*cement*", "terraced*", "under_roof*", "concrete*", "sign_backs", "stack32"]],
+]
+
 ## Side of the splat maps, in pixels.
 const SPLAT_SIZE := 128
 
 static var _shader: Shader
 static var _details: Texture2DArray
 static var _normals: Texture2DArray
+static var _walls: Texture2DArray
 static var _cache_folder := ""
 static var _cache := {}   # texture name -> {"tex", "splat", "relief"}
 
@@ -233,6 +290,18 @@ static func material(folder: String, tex_name: String, original: Texture2D, qual
 		mat.set_shader_parameter("has_relief", true)
 		mat.set_shader_parameter("relief_tex", made.relief)
 		mat.set_shader_parameter("relief_strength", rule.get("relief", 0.8))
+	if made.wall >= 0:
+		var wall: Dictionary = made.wall_rule
+		mat.set_shader_parameter("wall_tex", _walls)
+		mat.set_shader_parameter("wall_layer", made.wall)
+		mat.set_shader_parameter("wall_params", WALL_PARAMS[made.wall])
+		mat.set_shader_parameter("wall_turn", wall.get("turn", false))
+		if made.height:
+			mat.set_shader_parameter("has_height", true)
+			mat.set_shader_parameter("height_tex", made.height)
+			mat.set_shader_parameter("height_range", made.range)
+			mat.set_shader_parameter("wall_depth", wall.get("deep", 0.0) if quality == Quality.HIGH else 0.0)
+			mat.set_shader_parameter("wall_glass", wall.get("glass", false))
 	mat.set_shader_parameter("gloss", rule.get("gloss", 0.0))
 	mat.set_shader_parameter("parallax_steps", 14 if quality == Quality.HIGH else 0)
 	return mat
@@ -251,8 +320,22 @@ static func rule_for(folder: String, tex_name: String) -> Dictionary:
 	return {}
 
 
+## What a wall, building or other made thing is made of: [material, {...}] as
+## in WALLS, or [] for nothing in particular.
+static func wall_for(folder: String, tex_name: String) -> Array:
+	if not rule_for(folder, tex_name).is_empty():
+		return []
+	var n := tex_name.strip_edges().to_lower()
+	for w: Array in WALLS:
+		for pat: String in w[2]:
+			if n.match(pat):
+				return [] if w[0] == NONE else [w[0], w[1]]
+	return []
+
+
 static func _prepare(folder: String, tex_name: String, original: Texture2D, rule: Dictionary) -> Dictionary:
-	var out := {"tex": original, "splat": null, "relief": null, "layers": Vector4i(-1, -1, -1, -1), "mips": 0.0}
+	var out := {"tex": original, "splat": null, "relief": null, "layers": Vector4i(-1, -1, -1, -1), "mips": 0.0,
+		"wall": -1, "wall_rule": {}, "height": null, "range": Vector2(0, 1)}
 	var img := original.get_image()
 	if rule.get("plain", false):
 		return out
@@ -265,6 +348,12 @@ static func _prepare(folder: String, tex_name: String, original: Texture2D, rule
 		for i in mix.size():
 			out.layers[i] = mix[i][0]
 		out.splat = ImageTexture.create_from_image(splat_image(img, mix))
+	var wall := wall_for(folder, tex_name)
+	if not wall.is_empty() and _walls:
+		out.wall = wall[0]
+		out.wall_rule = wall[1]
+		if wall[1].has("deep"):
+			_set_height(out, sharp if sharp else img)
 	if mix.is_empty() or rule.has("relief"):
 		out.relief = _relief(sharp if sharp else img)
 	return out
@@ -305,6 +394,29 @@ static func splat_image(img: Image, mix: Array) -> Image:
 	var res := Image.create_from_data(SPLAT_SIZE, SPLAT_SIZE, false, Image.FORMAT_RGBA8, out)
 	res.generate_mipmaps()
 	return res
+
+
+## How far out each bit of a wall stands: the texture's brightness, and the
+## range it spans.
+static func _set_height(out: Dictionary, img: Image) -> void:
+	var h := img.duplicate() as Image
+	h.clear_mipmaps()
+	if h.is_compressed():
+		h.decompress()
+	h.convert(Image.FORMAT_L8)
+	var tiny := h.duplicate() as Image
+	tiny.resize(32, 32, Image.INTERPOLATE_LANCZOS)
+	var all := tiny.get_data()
+	all.sort()
+	var lo := all[all.size() / 20] / 255.0
+	var hi := all[all.size() * 3 / 4] / 255.0
+	if hi - lo < 0.06:
+		return   # nothing stands out
+	var side := clampi(h.get_width(), 64, 256)
+	h.resize(side, side, Image.INTERPOLATE_LANCZOS)
+	h.generate_mipmaps()
+	out.height = ImageTexture.create_from_image(h)
+	out.range = Vector2(lo, hi)
 
 
 ## A normal map from the texture's own brightness.
@@ -356,6 +468,18 @@ static func _load_layers() -> void:
 			img.convert(pair[2])
 			img.generate_mipmaps()
 			(pair[1] as Array[Image]).append(img)
+	var walls: Array[Image] = []
+	for l: String in WALL_LAYERS:
+		var img := (load("res://assets/walls/%s.webp" % l) as Texture2D).get_image()
+		if img.is_compressed():
+			img.decompress()
+		img.clear_mipmaps()
+		img.convert(Image.FORMAT_RGBA8)
+		img.generate_mipmaps()
+		walls.append(img)
+	_walls = Texture2DArray.new()
+	if _walls.create_from_images(walls) != OK:
+		_walls = null
 	_details = Texture2DArray.new()
 	_normals = Texture2DArray.new()
 	if _details.create_from_images(details) != OK or _normals.create_from_images(normals) != OK:

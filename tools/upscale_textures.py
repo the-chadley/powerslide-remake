@@ -1,5 +1,6 @@
-"""Sharpens a track's original textures, four times larger, into hd_textures/
-(never committed: they come from the original's art, so they stay on this PC).
+"""Sharpens a track's original textures, four times larger (eight for the
+small ones), into hd_textures/ (never committed: they come from the original's
+art, so they stay on this PC).
 
   python tools/upscale_textures.py <folder of <track>/<texture>.png> <realesrgan-ncnn-vulkan> <track>...
 
@@ -8,6 +9,7 @@ but garbles small lettering, so signs (TEXT) take mostly a plain enlargement
 and keep their own words.
 """
 import sys, os, subprocess, tempfile
+import numpy as np
 from PIL import Image, ImageFilter
 
 P = 16   # wrapped border, so tiling textures still tile
@@ -29,6 +31,13 @@ def wrap(im):
     return o
 
 
+def keep_colour(img, like):
+    """img's detail with like's colours."""
+    soft = ImageFilter.GaussianBlur(10)
+    d = np.asarray(img, np.float32) + np.asarray(like.filter(soft), np.float32) - np.asarray(img.filter(soft), np.float32)
+    return Image.fromarray(np.clip(d + 0.5, 0, 255).astype(np.uint8))
+
+
 src, exe = sys.argv[1:3]
 dst = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hd_textures")
 for t in sys.argv[3:]:
@@ -41,12 +50,27 @@ for t in sys.argv[3:]:
         for f in names:
             wrap(Image.open(os.path.join(src, t, f)).convert("RGB")).save(os.path.join(a, f))
         subprocess.run([exe, "-i", a, "-o", b, "-n", "realesrgan-x4plus"], check=True, capture_output=True)
+        # Small textures (all but signs) go round again.
+        a2, c = os.path.join(tmp, "in2"), os.path.join(tmp, "out2")
+        os.makedirs(a2), os.makedirs(c)
+        again = [f for f in names if max(Image.open(os.path.join(src, t, f)).size) <= 128
+                 and not any(k in f for k in TEXT)]
+        for f in again:
+            Image.open(os.path.join(b, f)).convert("RGB").save(os.path.join(a2, f))
+        if again:
+            subprocess.run([exe, "-i", a2, "-o", c, "-n", "realesrgan-x4plus"], check=True, capture_output=True)
         for f in names:
             small = Image.open(os.path.join(a, f)).convert("RGB")
             big = Image.open(os.path.join(b, f)).convert("RGB")
             if any(k in f for k in TEXT):
                 plain = small.resize(big.size, Image.BICUBIC).filter(ImageFilter.UnsharpMask(4, 110, 2))
                 big = Image.blend(plain, big, 0.35)
+            k = 4
+            if f in again:
+                # The second pass drifts in colour: keep its detail only.
+                more = Image.open(os.path.join(c, f)).convert("RGB").resize((big.width * 2, big.height * 2), Image.LANCZOS)
+                big = keep_colour(more, big.resize(more.size, Image.BICUBIC))
+                k = 8
             w, h = big.size
-            big.crop((4 * P, 4 * P, w - 4 * P, h - 4 * P)).save(os.path.join(dst, t, f[:-4] + ".jpg"), quality=93)
-    print(t, len(names))
+            big.crop((k * P, k * P, w - k * P, h - k * P)).save(os.path.join(dst, t, f[:-4] + ".jpg"), quality=93)
+    print(t, len(names), "twice:", len(again))
