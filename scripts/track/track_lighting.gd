@@ -34,8 +34,7 @@ extends Node
 ##     rather than an empty sky.
 ##   * Extras by quality: reflections that follow the car smoothly (High),
 ##     ambient occlusion, glow on the brightest highlights, screen-space
-##     reflections and sharper shadows (Ultra), and a little distance haze
-##     (Medium up).
+##     reflections and sharper shadows (Ultra).
 ##
 ## Everything has a fallback for the Compatibility (OpenGL) renderer, which
 ## has no SSAO, SSR or glow there: they are left off and the rest still works.
@@ -292,9 +291,9 @@ func _setup_environment(q: int, compat: bool) -> void:
 	for level in 7:
 		e.set_glow_level(level, 1.0 if level in [2, 3, 4] else 0.0)
 
-	# A little distance haze in the sky's colour, as the eye expects out in
-	# the open. It reaches 15 % across most of the track.
-	e.fog_enabled = q >= Quality.MEDIUM
+	# No haze: some tracks paint their own sky into the scenery (the sunset
+	# on Devil's Elbow), and distance haze greyed it out.
+	e.fog_enabled = false
 	e.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	e.fog_light_color = i.fog_color
 	e.fog_light_energy = 1.0
