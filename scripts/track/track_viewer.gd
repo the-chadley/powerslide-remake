@@ -40,11 +40,14 @@ extends Node3D
 ##   --autopilot             the AI drives your car (for demos and tests)
 ##   --screenshot=<png path> save a screenshot after loading, then quit
 ##   --powerslide-dir=<path> game install folder
+##   --lighting=<classic|low|medium|high|ultra>  override Options > Display >
+##                           Lighting (for comparison shots)
 
 const LOOK_SENSITIVITY := 0.003
 
 var game := GameData.new()
 var track_builder := TrackBuilder.new()
+var lighting := TrackLighting.new()
 var car_builder := CarBuilder.new()
 var tracks: Array = []
 var cars: Array = []
@@ -123,6 +126,7 @@ var countdown_label: Label
 var difficulty_list: OptionButton
 var _difficulty := "medium"
 var _player_index := 0
+var _lighting_override := -1
 ## Countdown timings in seconds, from data/misc/racecrud.str.
 var _ready_at := 0.2
 var _set_at := 4.2
@@ -201,6 +205,9 @@ func _ready() -> void:
 			_autopilot = true
 		elif arg.begins_with("--difficulty="):
 			_difficulty = arg.trim_prefix("--difficulty=").to_lower()
+		elif arg.begins_with("--lighting="):
+			_lighting_override = GameSettings.LIGHTING.map(func(l: String) -> String: return l.to_lower()) \
+				.find(arg.trim_prefix("--lighting=").to_lower())
 	if RaceConfig.active:
 		_from_menu = true
 		want_track = RaceConfig.track_folder
@@ -293,6 +300,11 @@ func _ready() -> void:
 		elif player:
 			_reset_player())
 	pause_menu.options.on_change = _apply_settings
+	lighting.setup($Sun, $WorldEnvironment)
+	lighting.get_cars = func() -> Array: return car_nodes
+	lighting.get_player = func() -> Node3D: return car_nodes[_player_index] if _player_index < car_nodes.size() else null
+	lighting.quality = _lighting_quality()
+	add_child(lighting)
 	pause_menu.quit_requested.connect(func() -> void:
 		if _from_menu:
 			_to_menu()
@@ -422,6 +434,7 @@ func _load_track() -> void:
 	lap_track = LapTrack.load(game.data, t.folder)
 	_finish_cam = game.settings.get_vector3(t.section, "finish camera pos")
 	_load_step(0.75)
+	lighting.apply(current_track, track_builder.faithful_lighting)
 	_build_grid()
 	_load_step(0.95)
 
@@ -750,6 +763,12 @@ func _apply_settings() -> void:
 	_play_music()
 	if player and player.ai == null:
 		player.engine.automatic = GameSettings.transmission != "manual"
+	if lighting.quality != _lighting_quality():
+		lighting.set_quality(_lighting_quality())
+
+
+func _lighting_quality() -> int:
+	return _lighting_override if _lighting_override >= 0 else TrackLighting.setting_quality()
 
 
 func _play_music() -> void:
