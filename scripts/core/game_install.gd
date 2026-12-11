@@ -127,6 +127,22 @@ static func save_install_dir(dir: String) -> void:
 	_found = "?"
 
 
+## The install for a folder the player picked. Forgiving, since people often
+## pick one level off: the install itself, a folder inside it (music), the
+## folder above it (steamapps/common) or a whole Steam library. "" if none.
+static func resolve_pick(dir: String) -> String:
+	dir = dir.replace("\\", "/").rstrip("/")
+	if dir == "":
+		return ""
+	var tries := PackedStringArray([dir, dir.get_base_dir()])
+	for sub in ["Powerslide", "powerslide", "common/Powerslide", "steamapps/common/Powerslide"]:
+		tries.append(dir.path_join(sub))
+	for t in tries:
+		if is_valid_install(t):
+			return t
+	return ""
+
+
 static func is_valid_install(dir: String) -> bool:
 	return dir != "" and FileAccess.file_exists(dir.path_join("data.pf")) \
 		and FileAccess.file_exists(dir.path_join("store.pf"))

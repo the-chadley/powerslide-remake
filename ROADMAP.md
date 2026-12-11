@@ -2,6 +2,17 @@
 
 The plan for the remake, as of December 2026. Phase 1 restores everything the 1998 game could do. Phase 2 makes it look like a modern game. Phase 3 takes it beyond Windows.
 
+**Where it's at:** Phase 1 is done. Phase 2 is well under way: HD cars, new track detail, lighting, wheel effects and cockpits are in. Version 0.2.0 is the first download with all of it.
+
+## Releases
+
+| Version | What's in it |
+|---|---|
+| 0.1.0 | The full original game and network races. |
+| 0.2.0 | The new look: HD cars, sharper textures, new ground, skies and lighting, dust, snow and smoke, cockpits with a rear-view mirror, and fixes below. Downloads for Windows, Linux and Mac, built automatically when a version is tagged. |
+
+Fixes in 0.2.0: the HUD direction arrow draws cleanly, the loading screen shows as soon as a race starts loading, and the invisible walls (on Devil's Elbow and elsewhere) are no longer drawn.
+
 Every visual change keeps a "Classic" switch, so the original look is never lost. The remake reads the original game's files from the player's own copy. It ships HD cars and sharpened textures made from that art.
 
 ## Phase 1: the full original game (done)
@@ -26,20 +37,18 @@ Still open from the original:
 
 ## Phase 2: enhance it
 
-1. **Light and effects on the original art**: fast, and a big visual change.
-2. **Cockpits.**
-3. **Rebuilt HD cars and tracks**: slow, and mostly art work.
-
-| # | Feature | What it involves |
+| # | Feature | State |
 |---|---|---|
-| 2.1 | Graphics settings | Quality presets, render scale with FSR upscaling, anti-aliasing, shadow quality, effects density, field of view for ultrawide, and HDR output (new in Godot 4.7). No ray tracing or DLSS. |
-| 2.2 | Modern lighting on the original art | Started. The tracks keep the 1998 lighting baked into their vertex colours, and the cars are now lit to match it: each track's sun direction, colour and strength and its ambient light are read back out of those colours and set the sun and a tinted sky. Cars cast shadows on the track, the track shades the cars under bridges and in tunnels, and a reflection probe puts the track in the paint. Options > Display > Lighting scales it (Classic, then Low to Ultra). See scripts/track/track_lighting.gd. Next: floodlights on the night Speedway and glowing lamps. |
-| 2.3 | Particle effects | Tyre smoke, dust on dirt, snow spray, sparks on scrapes, exhaust, and weather on some tracks. The physics already knows each wheel's surface. |
-| 2.4 | Cockpit view | Done. Every car has its own dashboard with working gauges and a rear-view mirror. |
+| 2.1 | Graphics settings | Started. Options has anti-aliasing and a quality setting each for lighting, track detail and effects. Still to come: render scale with FSR, field of view for ultrawide, HDR output. |
+| 2.2 | Modern lighting | Done. Cars are lit to match each track's original light, with shadows, shade under bridges and in tunnels, reflections in the paint, and floodlights on the night Speedway. Next: glowing lamps. |
+| 2.3 | Wheel effects | Done. Dust, snow spray, tyre smoke, skid marks and exhaust, coloured by the ground and the track's light. Still to come: sparks on scrapes, and weather. |
+| 2.4 | Cockpit view | Done. All seven cars have their own dashboard with working gauges and a rear-view mirror (F4 turns the mirror off). |
 | 2.5 | Car damage and dirt | Optional. Dirt and snow building up on the paint, scrapes and bent panels. |
-| 2.6 | HD cars | New models with proper materials, one car at a time, matching the original shape and physics points. |
-| 2.7 | HD tracks | Tracks rebuilt over the original layout with new scenery. The biggest job on the roadmap. |
+| 2.6 | HD cars | Done. All seven cars rebuilt, with each driver's paint job. Design sheets for each car are in docs/car-sheets. |
+| 2.7 | HD tracks | Started. Every track has new ground materials, tyre ruts, stones and grass, new skies, sharper textures, and buildings with new walls and windows. A full rebuild of each track is still the biggest job. |
 | 2.8 | Audio touch-ups | A sound mixer, reverb in tunnels, and perhaps better engine loops. |
+
+Any of the new graphics can be switched back to the original in Options.
 
 ### Godot features that help
 
@@ -75,7 +84,7 @@ New assets made for the remake can live in the repo. So do the finished HD cars 
 
 | Platform | State |
 |---|---|
-| Windows | Builds and plays. |
+| Windows | Builds and plays. Downloads on the Releases page. |
 | Linux | Builds. Not yet tested. Steam installs Powerslide through Proton, and the remake searches Steam's Linux library folders. |
 | macOS | Builds, unsigned. Not yet tested. Steam won't install Powerslide on a Mac, so players copy the game folder over from a PC. |
 | Android, iPhone | Possible later. They need touch controls, a lighter renderer (Godot's Mobile renderer), and a way to put the player's own Powerslide files on the device. iPhone also needs Apple's signing. |

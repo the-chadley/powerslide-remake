@@ -228,13 +228,14 @@ func _show_browse() -> void:
 	dlg.title = "Choose the Powerslide folder (the one with data.pf)"
 	add_child(dlg)
 	b.pressed.connect(func() -> void: dlg.popup_centered_ratio(0.6))
-	dlg.dir_selected.connect(func(dir: String) -> void:
-		if GameInstall.is_valid_install(dir):
+	dlg.dir_selected.connect(func(picked: String) -> void:
+		var dir := GameInstall.resolve_pick(picked)
+		if dir != "":
 			GameInstall.save_install_dir(dir)
 			get_tree().reload_current_scene()
 		else:
-			_error = "That folder doesn't hold Powerslide's data.pf and store.pf.\n\n" \
-				+ "Pick the folder Powerslide is installed in, for example ...\\steamapps\\common\\Powerslide."
+			_error = "Powerslide isn't in that folder.\n\n" \
+				+ "Pick the folder Powerslide is installed in, the one with data.pf. On Steam it's ...\\steamapps\\common\\Powerslide."
 			queue_redraw())
 	b.grab_focus.call_deferred()
 	for arg in OS.get_cmdline_user_args():
