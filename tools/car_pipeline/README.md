@@ -35,7 +35,7 @@ The Pickup's `graft_*` and `paint_from_to` values were set by eye, and each car 
 Environment variables: `COMFY` (ComfyUI's address, default `http://127.0.0.1:8188`), `CAR_WORK` (where pictures and models go, default `out/cars`, which git ignores), `GODOT`, `BLENDER` (default: on the path).
 The workflows called are in `workflows/`.
 
-Never put game files, or pictures made from them, in the git repo.
+Never put the game's own files in the git repo.
 Finishing also makes the car take the game's light properly: studio light and lamp spots are taken out of the pictures (`relight`, .6), the colours are strengthened (`saturation`, 1.6), and bare metal, roughness, surface detail and contact shading come from the detailed model (`metal`, .35).
 
 `--source nanobanana` (the default) cuts the views out of `<car>/nanobanana/*_nanobanana3_sheet.jpg`, plus `_rear34` and `_side` if there; work goes in `<car>/build_nb`. `--source qwen` uses the Qwen stage and `<car>/build`. Nano Banana-only settings go under `"nanobanana"` in the car file, including `warp` (`{"rear": [model height, picture height]}` as fractions, to line a picture up).

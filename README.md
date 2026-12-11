@@ -43,7 +43,7 @@ More: [plans](ROADMAP.md) and [development notes](docs/DEVELOPMENT.md).
 
 - Physics, AI and file readers come from [powerslideremake](https://github.com/dm999/powerslideremake) by Dmitry Polubotko (MIT licence, (c) 2024).
 - Ground materials and skies are CC0, from [Poly Haven](https://polyhaven.com).
-- Cockpit pictures were made with Google Gemini.
+- Cockpit pictures and the [car design sheets](docs/car-sheets/README.md) were made with Google Gemini.
 - Powerslide is (c) Ratbag Games / GT Interactive. The HD cars and sharpened textures here are made from its art. The game's own files aren't included.
 
 The remake's code is under the MIT licence (see [LICENSE](LICENSE)).
