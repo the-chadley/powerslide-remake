@@ -32,10 +32,13 @@ The 1998 pictures are from [IGN's Powerslide video](https://www.youtube.com/watc
 
 ## Play it
 
-Testers get the full game, with all the new graphics. There are two ways:
+1. Download the zip for your system from [Releases](https://github.com/the-chadley/powerslide-remake/releases/latest) and unzip it.
+2. Run `PowerslideRemake.exe`.
+3. If it can't find Powerslide by itself, click **Find my Powerslide folder** and pick where it's installed.
 
-- **Download a build** from the [Releases page](https://github.com/the-chadley/powerslide-remake/releases) and follow [TESTING.md](TESTING.md).
-- **Run the newest version:** install [Godot 4.7](https://godotengine.org), download this repository and open the folder in Godot. It's a big download (about 330 MB).
+That's it. [TESTING.md](TESTING.md) covers Linux, Mac and playing online.
+
+To run the newest code instead, open this folder in [Godot 4.7](https://godotengine.org).
 
 More: [plans](ROADMAP.md) and [development notes](docs/DEVELOPMENT.md).
 
