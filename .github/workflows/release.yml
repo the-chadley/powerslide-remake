@@ -1,0 +1,53 @@
+# Pushing a version tag (v0.2.0) builds the Windows, Linux and Mac downloads
+# and puts them on the Releases page, with .github/release-notes.md.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+env:
+  GODOT: 4.7.2
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag matches the game's version
+        shell: pwsh
+        run: |
+          $v = (Select-String project.godot -Pattern 'config/version="([^"]+)"').Matches[0].Groups[1].Value
+          if ("v$v" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME, but the game says $v" }
+      - name: Get Godot
+        shell: pwsh
+        run: |
+          $ProgressPreference = "SilentlyContinue"
+          $url = "https://github.com/godotengine/godot/releases/download/$env:GODOT-stable"
+          $sums = (Invoke-RestMethod "$url/SHA512-SUMS.txt") -split "`n"
+          foreach ($f in "Godot_v$env:GODOT-stable_win64.exe.zip", "Godot_v$env:GODOT-stable_export_templates.tpz") {
+            Invoke-WebRequest "$url/$f" -OutFile "$env:RUNNER_TEMP/$f"
+            $want = (($sums | Where-Object { $_ -match [regex]::Escape($f) + '\s*$' }) -split '\s+')[0]
+            if ((Get-FileHash "$env:RUNNER_TEMP/$f" -Algorithm SHA512).Hash -ne $want) { throw "Bad download: $f" }
+          }
+          Expand-Archive "$env:RUNNER_TEMP/Godot_v$env:GODOT-stable_win64.exe.zip" "$env:RUNNER_TEMP/godot"
+          Copy-Item "$env:RUNNER_TEMP/Godot_v$env:GODOT-stable_export_templates.tpz" "$env:RUNNER_TEMP/t.zip"
+          Expand-Archive "$env:RUNNER_TEMP/t.zip" "$env:RUNNER_TEMP/t"
+          $to = "$env:APPDATA/Godot/export_templates/$env:GODOT.stable"
+          New-Item -ItemType Directory -Force $to | Out-Null
+          Move-Item "$env:RUNNER_TEMP/t/templates/*" $to
+      - name: Build
+        shell: pwsh
+        run: ./tools/package.ps1 -Mac -Godot "$env:RUNNER_TEMP/godot/Godot_v$env:GODOT-stable_win64_console.exe"
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          gh release create $tag --draft --verify-tag --title "$tag tester build" --notes-file .github/release-notes.md
+          if ($LASTEXITCODE) { exit 1 }
+          gh release upload $tag (Get-ChildItem dist/*.zip).FullName
+          if ($LASTEXITCODE) { exit 1 }
+          gh release edit $tag --draft=false --latest
+          if ($LASTEXITCODE) { exit 1 }
