@@ -34,7 +34,7 @@ The 1998 pictures are from [IGN's Powerslide video](https://www.youtube.com/watc
 
 Testers get the full game, with all the new graphics. There are two ways:
 
-- **Download a build** from the [Releases page](https://github.com/the-chadley/powerslide-remake/releases) and follow [TESTING.md](TESTING.md). Version 0.1.0 is older and doesn't have the new graphics.
+- **Download a build** from the [Releases page](https://github.com/the-chadley/powerslide-remake/releases) and follow [TESTING.md](TESTING.md).
 - **Run the newest version:** install [Godot 4.7](https://godotengine.org), download this repository and open the folder in Godot. It's a big download (about 330 MB).
 
 More: [plans](ROADMAP.md) and [development notes](docs/DEVELOPMENT.md).
