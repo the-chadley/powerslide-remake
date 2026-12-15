@@ -20,6 +20,8 @@ Windows may warn you about an unknown publisher. Click **More info**, then **Run
 
 **Mac:** Steam won't install Powerslide on a Mac. Copy the whole `Powerslide` folder over from a Windows PC, then browse to it. The app isn't signed by Apple, so the first time you open it, right-click it and choose **Open**.
 
+**Older or low-power PCs:** turn on Options > Display > **Frame rate counter**. If it's under 60, the biggest savings are **Effects** Off or Low, **Cars** Classic, **Track detail** Original, **Lighting** Low and **Anti-aliasing** Off. **Render scale** helps when the window is large and the graphics card is the limit. On a 2016 laptop (Radeon R5 M445) that combination runs at a steady 60.
+
 ## Playing together
 
 Everyone in a game needs **the same remake version**. You can see it at the bottom right of the title screen. The host turns away anyone running a different build.

@@ -137,6 +137,16 @@ func _build() -> void:
 					GameSettings.msaa = i
 					_apply_display(),
 				"Smooths the edges of the cars and tracks (MSAA).")
+			_choice("Render scale", GameSettings.RENDER_SCALE_NAMES, func() -> int: return GameSettings.render_scale,
+				func(i: int) -> void:
+					GameSettings.render_scale = i
+					_apply_display(),
+				"Draws the 3D view at a lower resolution and upscales it (FSR), the biggest speed-up on a slow graphics card. Menus and HUD stay sharp.")
+			_choice("Frame rate counter", ["Off", "On"], func() -> int: return 1 if GameSettings.show_fps else 0,
+				func(i: int) -> void:
+					GameSettings.show_fps = i == 1
+					_apply_display(),
+				"Shows frames per second in the corner. The game aims for 60.")
 			_choice("Cars", ["HD", "Classic"], func() -> int: return 0 if GameSettings.hd_cars else 1,
 				func(i: int) -> void: GameSettings.hd_cars = i == 0,
 				"HD: rebuilt models, for the cars that have one. Classic: the original models. Takes effect from the next race.")

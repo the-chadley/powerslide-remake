@@ -78,7 +78,11 @@ func _run() -> void:
 	GameSettings.music_choice = 4
 	GameSettings.window_size = Vector2i(2560, 1440)
 	GameSettings.set_key("handbrake", KEY_SHIFT)
+	GameSettings.render_scale = 2
+	GameSettings.show_fps = true
 	GameSettings.save()
+	GameSettings.render_scale = 0
+	GameSettings.show_fps = false
 	GameSettings.transmission = "auto"
 	GameSettings.music = 9
 	GameSettings.reset_to_defaults(true)
@@ -86,6 +90,10 @@ func _run() -> void:
 	_check(GameSettings.transmission == "manual" and GameSettings.music == 3 and GameSettings.music_choice == 4
 		and GameSettings.window_size == Vector2i(2560, 1440), "settings survive a save and reload")
 	_check(GameSettings.key_of("handbrake") == KEY_SHIFT, "a rebound key survives a save and reload")
+	_check(GameSettings.render_scale == 2 and GameSettings.show_fps, "render scale and FPS counter survive a save and reload")
+	var vp := get_root()
+	GameSettings.apply_display(vp, true)
+	_check(is_equal_approx(vp.scaling_3d_scale, 0.75), "render scale applies to the 3D view")
 	_check(GameSettings.music_track(7) == 5 and (func() -> bool:
 		GameSettings.music_choice = 0
 		return GameSettings.music_track(7) == 7).call(), "race music choice picks the mp3")
