@@ -51,7 +51,9 @@ func _init() -> void:
 		var node := builder.build(game, car, skins[0] if skins.size() > 0 else "base")
 		var wheels := 0
 		if node:
-			wheels = node.get_child_count() - 1
+			for child in node.get_children():
+				if String(child.name).begins_with("Wheel"):
+					wheels += 1
 			node.free()
 		else:
 			failures += 1
