@@ -72,6 +72,8 @@ var ai_traction_scale := 1.0
 var world_cars: Array[PhysicsVehicle] = []
 var world_race_on := false
 var world_after_start := 0
+## PhysicsWorld ran this step's AI already, before the cars stepped together.
+var ai_done := false
 var _turn_over_value := 0
 ## Sound triggers, refreshed every step: the roof or body hit the track
 ## (and the surface it hit, -1 if unknown), and the hardest car-to-car hit
@@ -120,7 +122,7 @@ var _dist := [0.0]
 func _init(s: VehicleSetup, t: TrackCollision, start_position: Vector3, start_axes: Basis,
 		suspension: Array[Vector3] = []) -> void:
 	setup = s
-	track = t
+	track = t.for_car() if t else null   # its own collision lists: cars step on threads
 	engine = CarEngine.new(s)
 	start_pos = start_position
 	start_rot = start_axes
@@ -254,8 +256,9 @@ func time_step() -> void:
 	b_global_prev = b_global
 	_core_base_global_prev = _core_base_global
 
-	if ai:
+	if ai and not ai_done:
 		ai.step(world_cars, world_race_on, world_after_start)
+	ai_done = false
 	var steer := _adjust_steering()
 	w_steering[2] = steer
 	w_steering[3] = steer

@@ -34,6 +34,19 @@ var sphere_hits := PackedInt32Array()
 var _max_dist_sq := 0.0
 
 
+## Another TrackCollision over the same track, with its own found_* lists,
+## so that each car can collide on its own thread (PhysicsWorld.step).
+func for_car() -> TrackCollision:
+	var t := TrackCollision.new()
+	t.de2 = de2
+	t.tri_normals = tri_normals
+	t.bounds_min = bounds_min
+	t.bounds_max = bounds_max
+	t.terrains = terrains
+	t.terrain_maps = terrain_maps
+	return t
+
+
 func init(mesh: DE2Mesh, archive: PFArchive, track_folder: String) -> void:
 	de2 = mesh
 	tri_normals.clear()

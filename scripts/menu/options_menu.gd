@@ -136,7 +136,7 @@ func _build() -> void:
 				func(i: int) -> void:
 					GameSettings.msaa = i
 					_apply_display(),
-				"Smooths the edges of the cars and tracks (MSAA).")
+				"Smooths the edges of the cars and tracks. 2x to 8x: MSAA, sharpest. FXAA and SMAA: one pass over the picture, much lighter on a slow graphics card (FXAA lightest, a little softer).")
 			_choice("Render scale", GameSettings.RENDER_SCALE_NAMES, func() -> int: return GameSettings.render_scale,
 				func(i: int) -> void:
 					GameSettings.render_scale = i

@@ -43,6 +43,8 @@ func _ready() -> void:
 	add_child(_label)
 	_log = OS.get_cmdline_user_args().has("--fps-log")
 	_log_start = Time.get_ticks_msec()
+	if _log:
+		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 
 
 func _process(_delta: float) -> void:
@@ -53,6 +55,15 @@ func _process(_delta: float) -> void:
 		_log_frames += 1
 		var ms := Time.get_ticks_msec() - _log_start
 		if ms >= 5000:
-			printerr("FPS average: %.1f" % (_log_frames * 1000.0 / ms))
+			var vp := get_viewport().get_viewport_rid()
+			printerr("FPS average: %.1f  process %.1f ms  physics %.1f ms  cpu-render %.1f ms  gpu %.1f ms  draws %d  prims %dk  objs %d" % [
+				_log_frames * 1000.0 / ms,
+				Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+				Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+				RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu(),
+				RenderingServer.viewport_get_measured_render_time_gpu(vp),
+				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+				Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000,
+				Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)])
 			_log_frames = 0
 			_log_start = Time.get_ticks_msec()

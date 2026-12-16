@@ -71,6 +71,7 @@ func _build_hd(game: GameData, car: Dictionary, skin: String, hd: Dictionary) ->
 	body.mesh = hd.body
 	_set_skin(body, HdCars.get_skin(car.folder, skin, "Body"))
 	root.add_child(body)
+	_shadow_only(body, hd.body_shadow)
 	for i in 4:
 		var wheel := Node3D.new()
 		wheel.name = "Wheel%d" % i
@@ -83,7 +84,21 @@ func _build_hd(game: GameData, car: Dictionary, skin: String, hd: Dictionary) ->
 			model.basis = Basis(Vector3.UP, PI)
 		_set_skin(model, HdCars.get_skin(car.folder, skin, "WheelFront" if i >= 2 else "WheelRear"))
 		wheel.add_child(model)
+		_shadow_only(model, hd.front_shadow if i >= 2 else hd.rear_shadow)
 	return root
+
+
+## The model stops casting its shadow; a simple copy beside it casts it.
+func _shadow_only(model: MeshInstance3D, shadow: Mesh) -> void:
+	if shadow == null:
+		return
+	model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var caster := MeshInstance3D.new()
+	caster.name = "Shadow"
+	caster.mesh = shadow
+	caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	caster.transform = model.transform
+	model.get_parent().add_child(caster)
 
 
 func _set_skin(mi: MeshInstance3D, tex: Texture2D) -> void:

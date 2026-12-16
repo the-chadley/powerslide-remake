@@ -19,6 +19,8 @@ var line_pos := PackedVector3Array()
 var line_tangent := PackedVector3Array()
 ## Turn off to see the original's behaviour (no putting cars back on track).
 var recovery_enabled := true
+## Step the cars on worker threads (tests can compare with it off).
+var threaded := true
 
 
 func add(v: PhysicsVehicle) -> void:
@@ -57,11 +59,27 @@ func start_race() -> void:
 
 
 func step() -> void:
+	var local: Array[PhysicsVehicle] = []
 	for v in vehicles:
 		v.world_cars = vehicles
 		v.world_race_on = race_on
 		v.world_after_start = after_start
 		if not v.remote:
+			local.append(v)
+	if threaded and local.size() > 1 and OS.get_processor_count() > 1:
+		# The drivers look at the other cars, so they decide first, one at a
+		# time; then each car moves on its own thread (it touches only its
+		# own state and its own TrackCollision lists). The cars then meet in
+		# _car_collisions, one at a time again.
+		for v in local:
+			if v.ai:
+				v.ai.step(vehicles, race_on, after_start)
+				v.ai_done = true
+		var task := WorkerThreadPool.add_group_task(func(i: int) -> void: local[i].time_step(),
+			local.size(), -1, true, "Car physics")
+		WorkerThreadPool.wait_for_group_task_completion(task)
+	else:
+		for v in local:
 			v.time_step()
 	if race_on:
 		for v in vehicles:

@@ -50,7 +50,9 @@ const WINDOW_SIZES := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 
 ## uncapped frame rate with v-sync off ran the GPU flat out on the pause
 ## screen and could crash the driver).
 const FPS := 60
-const MSAA := ["Off", "2x", "4x", "8x"]
+## Anti-aliasing: MSAA, or FXAA / SMAA (one cheap pass over the finished
+## picture, for slow GPUs). New entries go on the end: settings store the index.
+const MSAA := ["Off", "2x", "4x", "8x", "FXAA", "SMAA"]
 ## The 3D view drawn at a fraction of the window's resolution and upscaled
 ## (AMD FSR 1 on Vulkan), the biggest saving on a slow GPU. Menus and HUD
 ## stay sharp at full resolution.
@@ -282,7 +284,11 @@ static func music_track(own_track: int) -> int:
 static func apply_display(viewport: Viewport, force := false) -> void:
 	ensure_loaded()
 	if viewport:
-		viewport.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X][clampi(msaa, 0, 3)]
+		var aa := clampi(msaa, 0, MSAA.size() - 1)
+		viewport.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X][aa] if aa <= 3 \
+			else Viewport.MSAA_DISABLED
+		viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if aa == 4 \
+			else (Viewport.SCREEN_SPACE_AA_SMAA if aa == 5 else Viewport.SCREEN_SPACE_AA_DISABLED)
 		var scale: float = RENDER_SCALES[clampi(render_scale, 0, RENDER_SCALES.size() - 1)]
 		viewport.scaling_3d_scale = scale
 		# FSR 1 needs Forward+ or Mobile; Compatibility can only stretch.
