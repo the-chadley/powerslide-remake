@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
-  Records the 1998 game (bot driving) and the remake (AI driving) on the same
-  track, car and camera, and puts each pair side by side.
+  Records the 1998 game (bot driving, AI on Advanced) and then the remake
+  replaying that same race car for car, on the same track, car and camera,
+  and puts each pair side by side.
 
 .DESCRIPTION
   Leave the PC alone while it runs: the 1998 game needs the screen, keyboard
@@ -47,7 +48,11 @@ foreach ($s in $set) {
             # zoomed in and soft, so close it first.
             Get-Process powerslide -ErrorAction SilentlyContinue | Stop-Process
             Start-Sleep 2
-            & "$here\record_remake.ps1" -Track $track -Car $car -Camera $view -Seconds $Seconds -Out "$base-remake.mp4"
+            # Every car follows the logged 1998 race; Advanced is the remake's medium.
+            $replay = "$base-1998.replay.json"
+            $extra = if (Test-Path $replay) { @{ Replay = $replay } } else { @{} }
+            & "$here\record_remake.ps1" -Track $track -Car $car -Camera $view -Difficulty medium -Seconds $Seconds `
+                -Out "$base-remake.mp4" @extra
         }
         $viewName = @{ chase = "chase camera"; bumper = "in the car"; close = "close camera"; low = "low camera" }[$view]
         & "$here\compare.ps1" -Original "$base-1998.mp4" -Remake "$base-remake.mp4" -Duration ($Seconds + 3) `

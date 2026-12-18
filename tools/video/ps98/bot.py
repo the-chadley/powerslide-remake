@@ -57,13 +57,15 @@ class Keys:
 
 
 class Bot:
-    def __init__(self, track, slot, look=45.0, look_per_speed=0.7, damp=0.35):
+    def __init__(self, track, slot, look=60.0, look_per_speed=0.9, damp=0.35, full=0.25, brake_err=0.6):
         data = json.load(open(os.path.join(HERE, "lines", track + ".json")))
         self.line = densify(data["line"])
         self.slot = slot if slot >= 0 else len(data["grid"]) - 1
         self.look = look
         self.look_per_speed = look_per_speed
         self.damp = damp
+        self.full = full            # heading error that holds the key down all the time
+        self.brake_err = brake_err  # heading error beyond which it brakes
         self.idx = None
         self.keys = Keys()
         self.proc = win.Proc(win.find_pid())
@@ -131,12 +133,12 @@ class Bot:
                     time.sleep(0.01)
                     continue
 
-                duty = min(1.0, abs(pred) / 0.25)
+                duty = min(1.0, abs(pred) / self.full)
                 phase = ((now - pwm_t0) % 0.05) / 0.05
                 steer = phase < duty and abs(pred) > 0.04
                 self.keys.set("left", steer and pred < 0)
                 self.keys.set("right", steer and pred > 0)
-                brake = abs(err) > 0.6 and speed > 60
+                brake = abs(err) > self.brake_err and speed > 60
                 self.keys.set("up", not brake)
                 self.keys.set("down", brake)
                 if log is not None:

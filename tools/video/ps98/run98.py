@@ -96,10 +96,14 @@ def click_until(x, y, title, tries=4):
     raise SystemExit("menu click at %d,%d did not reach the expected screen" % (x, y))
 
 
-def pick_race(track, car_name):
+DIFFICULTY_ROWS = {"novice": 186, "advanced": 211, "expert": 236, "insane": 261}
+
+
+def pick_race(track, car_name, difficulty="advanced"):
     win.focus_game()
     time.sleep(0.5)
-    for x, y in [(55, 430), (400, 117), (365, 186), (167, 430), (400, TRACK_ROWS[track])]:
+    for x, y in [(55, 430), (400, 117), (365, 186), (345, DIFFICULTY_ROWS[difficulty]),
+                 (167, 430), (400, TRACK_ROWS[track])]:
         win.game_click(x, y)
         time.sleep(1.5)
     click_until(270, 430, TITLE_SELECT_CAR)
@@ -180,6 +184,20 @@ def grid_size(proc):
     return n
 
 
+def settled_grid(proc, timeout=15):
+    """The grid size once it has stopped changing (more than one car)."""
+    t = time.time()
+    last, since = 0, time.time()
+    while time.time() - t < timeout:
+        n = grid_size(proc)
+        if n != last:
+            last, since = n, time.time()
+        elif n > 1 and time.time() - since > 1.0:
+            return n
+        time.sleep(0.1)
+    return max(last, 1)
+
+
 def leave_race():
     win.tap("esc")
     time.sleep(2)
@@ -194,6 +212,8 @@ def main():
     ap.add_argument("--track", required=True)
     ap.add_argument("--car", default="feral max")
     ap.add_argument("--view", default="chase", choices=VIEW_PRESSES)
+    ap.add_argument("--difficulty", default="advanced", choices=DIFFICULTY_ROWS,
+                    help="the AI cars' level; on insane they outpace the bot")
     ap.add_argument("--seconds", type=float, default=25)
     ap.add_argument("--lead", type=float, default=3)
     ap.add_argument("--slot", type=int, default=-1, help="player's car record; default the last on the grid")
@@ -204,7 +224,7 @@ def main():
     if win.screen_size() != (640, 480):   # still in a race
         win.focus_game()
         leave_race()
-    pick_race(a.track, a.car)
+    pick_race(a.track, a.car, a.difficulty)
     if not wait_for_race():
         raise SystemExit("race did not start")
     tmp = tempfile.mkdtemp()
@@ -214,11 +234,12 @@ def main():
     rec.start()
     proc = win.Proc(win.find_pid())
     # The game keeps the last view, so read it from the camera and step to the one asked for.
-    slot = a.slot if a.slot >= 0 else grid_size(proc) - 1
-    time.sleep(1.0)
+    # The cars are placed a moment after the race screen shows: wait for the grid.
+    n = settled_grid(proc)
+    slot = a.slot if a.slot >= 0 else n - 1
     if not set_view(proc, slot, a.view):
         print("warning: could not confirm the", a.view, "view")
-    log = RaceLog(proc, slot + 1 if a.slot < 0 else grid_size(proc))
+    log = RaceLog(proc, n)
     log.start()
     go = wait_for_go(proc)
     if go is None:
