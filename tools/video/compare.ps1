@@ -25,7 +25,8 @@ param(
     # crop: 4:3 panels (the 1998 game is 4:3). wide: two 16:9 panels, nothing cut off.
     # split: one full frame, left half from the first clip and right half from the
     # second, for two recordings of the same race (record_remake.ps1 -Look classic).
-    [ValidateSet("crop", "wide", "split")] [string] $Layout = "crop",
+    # native: each at its own shape (4:3 next to 16:9), same height, nothing cut off.
+    [ValidateSet("crop", "wide", "split", "native")] [string] $Layout = "crop",
     [ValidateSet("remake", "original", "mix")] [string] $Audio = "remake",
     [Parameter(Mandatory)] [string] $Out
 )
@@ -47,6 +48,19 @@ if ($Layout -eq "split") {
          "drawtext=$($lab):text='$l1':x=480-tw/2,drawtext=$($lab):text='$l2':x=1440-tw/2"
     if ($Title) {
         $v += ",drawtext=fontfile='$font':fontcolor=white:fontsize=40:x=(w-tw)/2:y=h-150:$($box):boxborderw=12:text='$safe'"
+    }
+} elseif ($Layout -eq "native") {
+    # 1440 + 1920 wide at 1080 high, scaled to fit 1920 across.
+    $h = 616; $w1 = 820; $w2 = 1096; $gap = 4
+    $top = [int]((1080 - $h) / 2)
+    $lab = "fontfile='$font':fontcolor=white:fontsize=50:y=$($top - 72)"
+    $v = "[0:v]scale=$($w1):$($h):force_original_aspect_ratio=increase,crop=$($w1):$($h),setsar=1,fps=60[a];" +
+         "[1:v]scale=$($w2):$($h):force_original_aspect_ratio=increase,crop=$($w2):$($h),setsar=1,fps=60[b];" +
+         "[a]pad=$($w1 + $gap):$($h):0:0:black[a2];[a2][b]hstack=inputs=2,pad=1920:1080:0:$($top):black," +
+         "drawtext=$($lab):text='$l1':x=$([int]($w1 / 2))-tw/2," +
+         "drawtext=$($lab):text='$l2':x=$([int]($w1 + $gap + $w2 / 2))-tw/2"
+    if ($Title) {
+        $v += ",drawtext=fontfile='$font':fontcolor=white@0.85:fontsize=44:x=(w-tw)/2:y=$($top + $h + 40):text='$safe'"
     }
 } else {
     $ph = if ($Layout -eq "crop") { 720 } else { 540 }
