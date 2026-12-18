@@ -46,7 +46,7 @@ class Recorder:
              "-c:v", "h264_amf", "-quality", "quality", "-rc", "cqp", "-qp_i", "16", "-qp_p", "18",
              self.video_path], stdin=subprocess.PIPE)
         # ddagrab's first frame arrives a moment after the process starts.
-        self.video_t0 = time.perf_counter() + 0.35
+        self.video_t0 = time.perf_counter() + 0.10   # measured against the race clock
 
     def stop(self):
         try:

@@ -17,6 +17,15 @@ SC = {
     "tab": 0x0F, "y": 0x15, "n": 0x31,
 }
 EXTENDED = {"up", "down", "left", "right"}
+SC["backspace"] = 0x0E
+for _row, _start in (("qwertyuiop", 0x10), ("asdfghjkl", 0x1E), ("zxcvbnm", 0x2C)):
+    for _i, _ch in enumerate(_row):
+        SC[_ch] = _start + _i
+
+
+def type_text(text):
+    for ch in text.lower():
+        tap("space" if ch == " " else ch, 0.04)
 
 
 class KEYBDINPUT(ctypes.Structure):

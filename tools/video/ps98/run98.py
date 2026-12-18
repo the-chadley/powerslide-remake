@@ -21,10 +21,12 @@ from record import Recorder
 
 GAME_DIR = r"C:\Steam\steamapps\common\Powerslide"
 # Single Race menus, 640x480 shell coordinates.
-TRACK_ROWS = {"desert": 68, "speedway": 107, "dam": 147, "mf": 187, "mineshaft": 227}
-CAR_ROWS = {"feral max": 75, "mustang": 117, "pickup": 157, "skeeto": 197, "exotic": 217, "orc": 257}
+TRACK_ROWS = {"desert": 68, "speedway": 107, "dam": 147, "mf": 187, "mineshaft": 227,
+              "alpine": 267, "citytrack": 307, "nutopia": 347}
+CAR_ROWS = {"feral max": 75, "mustang": 117, "pickup": 157, "exotic": 217, "orc": 257,
+            "skeeto": 297, "supercar": 357}
 # Space cycles the views; presses from the starting (chase) view.
-VIEW_PRESSES = {"chase": 0, "close": 1, "bumper": 2, "low": 3}
+VIEW_PRESSES = {"chase": 0, "bumper": 1, "close": 2, "low": 3}
 
 
 def start_game():
@@ -35,7 +37,12 @@ def start_game():
     for k in ("esc", "esc"):
         win.tap(k)
         time.sleep(3)
-    win.tap("enter")      # player profile
+    # The profile "megasaxon" (in the game's own player.str) has everything unlocked.
+    win.tap("backspace", 0.04)
+    for _ in range(20):
+        win.tap("backspace", 0.02)
+    win.type_text("megasaxon")
+    win.tap("enter")
     time.sleep(3)
 
 
@@ -43,7 +50,9 @@ def pick_race(track, car_name):
     win.focus_game()
     time.sleep(0.5)
     steps = [(55, 430), (400, 117), (365, 186), (167, 430), (400, TRACK_ROWS[track]),
-             (270, 430), (400, CAR_ROWS[car_name]), (480, 430), (480, 430)]
+             (270, 430), (400, CAR_ROWS[car_name]),
+             (400, 77),              # its first driver: picking the driver sets the car
+             (480, 430), (480, 430)]
     for x, y in steps:
         win.game_click(x, y)
         time.sleep(1.5)
@@ -58,23 +67,50 @@ def wait_for_race(timeout=40):
     return False
 
 
+# The race clock: 60 ticks a second from the green light, 0 before it.
+RACE_CLOCK = 0x00728B00
+
+
 def wait_for_go(proc, timeout=40):
-    """The moment AI car 0 starts to move."""
-    c = car.Car(proc, 0)
+    """The moment the race clock starts."""
     t = time.time()
-    # While the race loads the record jumps about; wait until the car sits still.
-    start, still_since = c.read()["pos"], time.time()
-    while time.time() - still_since < 0.7 and time.time() - t < timeout:
-        p = c.read()["pos"]
-        if abs(p[0] - start[0]) + abs(p[2] - start[2]) > 0.05 or (p[0] == 0 and p[2] == 0):
-            start, still_since = p, time.time()
-        time.sleep(0.01)
+    seen_zero = False
     while time.time() - t < timeout:
-        p = c.read()["pos"]
-        if abs(p[0] - start[0]) + abs(p[2] - start[2]) > 1.5:   # past settling on its springs
-            return time.perf_counter()
-        time.sleep(0.005)
+        ticks = struct.unpack("<i", proc.read(RACE_CLOCK, 4))[0]
+        if ticks == 0:
+            seen_zero = True
+        elif seen_zero and 0 < ticks < 600:
+            return time.perf_counter() - ticks / 60.0
+        time.sleep(0.002)
     return None
+
+def lights_green_at(raw, guess):
+    """When the start lights turn green in the recording (seconds), or None.
+    Looks at the lamps (bright green against the dull countdown) near guess."""
+    import numpy as np
+    w, h = 450, 110
+    t0 = max(0.0, guess - 4)
+    data = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t0:.3f}", "-t", "8", "-i", raw,
+                           "-vf", f"crop={w}:{h}:700:90", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                          capture_output=True).stdout
+    f = np.frombuffer(data, np.uint8)
+    f = f[: f.size // (w * h * 3) * w * h * 3].reshape(-1, h, w, 3).astype(np.int16)
+    g = (f[..., 1] - f[..., 0]).clip(0).mean(axis=(1, 2))
+    for i in range(1, len(g)):
+        if g[i] - g[i - 1] > 30:
+            return t0 + i / 60.0
+    return None
+
+
+def grid_size(proc):
+    """Cars in the race: records with a live position. The player starts last."""
+    n = 0
+    for k in range(12):
+        p = car.Car(proc, k).read()["pos"]
+        if p[0] == 0 and p[2] == 0:
+            break
+        n = k + 1
+    return n
 
 
 def leave_race():
@@ -93,11 +129,14 @@ def main():
     ap.add_argument("--view", default="chase", choices=VIEW_PRESSES)
     ap.add_argument("--seconds", type=float, default=25)
     ap.add_argument("--lead", type=float, default=3)
-    ap.add_argument("--slot", type=int, default=7)
+    ap.add_argument("--slot", type=int, default=-1, help="player's car record; default the last on the grid")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
     start_game()
+    if win.screen_size() != (640, 480):   # still in a race
+        win.focus_game()
+        leave_race()
     pick_race(a.track, a.car)
     if not wait_for_race():
         raise SystemExit("race did not start")
@@ -107,18 +146,27 @@ def main():
     rec = Recorder(raw, wav)
     rec.start()
     proc = win.Proc(win.find_pid())
-    for _ in range(VIEW_PRESSES[a.view]):
+    # The game keeps the last race's view, so count presses from it.
+    state = os.path.join(os.path.dirname(os.path.abspath(__file__)), "view.txt")
+    now = int(open(state).read()) if os.path.exists(state) else 0
+    for _ in range((VIEW_PRESSES[a.view] - now) % 4):
         win.tap("space")
-        time.sleep(0.2)
+        time.sleep(0.25)
+    open(state, "w").write(str(VIEW_PRESSES[a.view]))
     go = wait_for_go(proc)
     if go is None:
         rec.stop()
         raise SystemExit("no green light")
-    Bot(a.track, a.slot).run(a.seconds + 1)
+    slot = a.slot if a.slot >= 0 else grid_size(proc) - 1
+    Bot(a.track, slot).run(a.seconds + 1)
     offset = rec.stop()
     leave_race()
 
-    start = max(0.0, go - rec.video_t0 - a.lead)
+    go_s = go - rec.video_t0
+    seen = lights_green_at(raw, go_s)
+    if seen is not None:
+        go_s = seen
+    start = max(0.0, go_s - a.lead)
     length = a.seconds + a.lead
     subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
                     "-ss", f"{start:.3f}", "-t", f"{length:.3f}", "-i", raw,
@@ -127,7 +175,7 @@ def main():
                     "-vf", "crop=1440:1080:240:0",
                     "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-pix_fmt", "yuv420p", "-r", "60",
                     "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", a.out], check=True)
-    print("Wrote", a.out, "go at %.2fs of the raw recording" % (go - rec.video_t0))
+    print("Wrote", a.out, "lights green at %.2fs of the raw recording (clock said %.2f)" % (go_s, go - rec.video_t0))
 
 
 if __name__ == "__main__":
