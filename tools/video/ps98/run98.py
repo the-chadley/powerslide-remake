@@ -84,14 +84,24 @@ def wait_for_go(proc, timeout=40):
         time.sleep(0.002)
     return None
 
-def lights_green_at(raw, guess):
+def game_area(screen):
+    """The 4:3 picture on a wider screen: (width, height, left)."""
+    sw, sh = screen
+    w = sh * 4 // 3 // 2 * 2
+    return w, sh, (sw - w) // 2
+
+
+def lights_green_at(raw, guess, screen):
     """When the start lights turn green in the recording (seconds), or None.
     Looks at the lamps (bright green against the dull countdown) near guess."""
     import numpy as np
     w, h = 450, 110
+    gw, gh, left = game_area(screen)
+    s = gh / 1080
+    crop = "crop=%d:%d:%d:%d,scale=%d:%d" % (w * s, h * s, left + 460 * s, 90 * s, w, h)
     t0 = max(0.0, guess - 4)
     data = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t0:.3f}", "-t", "8", "-i", raw,
-                           "-vf", f"crop={w}:{h}:700:90", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                           "-vf", crop, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                           capture_output=True).stdout
     f = np.frombuffer(data, np.uint8)
     f = f[: f.size // (w * h * 3) * w * h * 3].reshape(-1, h, w, 3).astype(np.int16)
@@ -160,10 +170,11 @@ def main():
     slot = a.slot if a.slot >= 0 else grid_size(proc) - 1
     Bot(a.track, slot).run(a.seconds + 1)
     offset = rec.stop()
+    screen = win.screen_size()
     leave_race()
 
     go_s = go - rec.video_t0
-    seen = lights_green_at(raw, go_s)
+    seen = lights_green_at(raw, go_s, screen)
     if seen is not None:
         go_s = seen
     start = max(0.0, go_s - a.lead)
@@ -172,7 +183,7 @@ def main():
                     "-ss", f"{start:.3f}", "-t", f"{length:.3f}", "-i", raw,
                     "-ss", f"{start + offset:.3f}", "-t", f"{length:.3f}", "-i", wav,
                     "-map", "0:v", "-map", "1:a",
-                    "-vf", "crop=1440:1080:240:0",
+                    "-vf", "crop=%d:%d:%d:0,scale=1440:1080:flags=lanczos" % game_area(screen),
                     "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-pix_fmt", "yuv420p", "-r", "60",
                     "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", a.out], check=True)
     print("Wrote", a.out, "lights green at %.2fs of the raw recording (clock said %.2f)" % (go_s, go - rec.video_t0))

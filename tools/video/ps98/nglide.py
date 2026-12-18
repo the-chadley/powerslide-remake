@@ -13,11 +13,25 @@ WM_COMMAND, BM_CLICK = 0x111, 0xF5
 u.SendMessageW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
 u.SendMessageW.restype = ctypes.c_ssize_t
 
-hwnd = u.FindWindowW(None, "nGlide 1.03 configurator")
+def find_config():
+    found = []
+    TOP = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+
+    def each(h, _):
+        t = ctypes.create_unicode_buffer(128)
+        u.GetWindowTextW(h, t, 128)
+        if t.value.startswith("nGlide") and t.value.endswith("configurator"):
+            found.append(h)
+        return True
+    u.EnumWindows(TOP(each), 0)
+    return found[0] if found else None
+
+
+hwnd = find_config()
 if not hwnd:
     subprocess.Popen([r"C:\Steam\steamapps\common\Powerslide\nglide_config.exe"])
     time.sleep(2)
-    hwnd = u.FindWindowW(None, "nGlide 1.03 configurator")
+    hwnd = find_config()
 
 kids = []
 PROC = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
