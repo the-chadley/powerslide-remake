@@ -25,8 +25,32 @@ TRACK_ROWS = {"desert": 68, "speedway": 107, "dam": 147, "mf": 187, "mineshaft":
               "alpine": 267, "citytrack": 307, "nutopia": 347}
 CAR_ROWS = {"feral max": 75, "mustang": 117, "pickup": 157, "exotic": 217, "orc": 257,
             "skeeto": 297, "supercar": 357}
-# Space cycles the views; presses from the starting (chase) view.
+# Space cycles the views: chase, bumper, close, low.
 VIEW_PRESSES = {"chase": 0, "bumper": 1, "close": 2, "low": 3}
+CAMERA = 0x00516DF0   # the race camera's position (3 floats)
+
+
+def current_view(proc, slot):
+    """Which view the camera is in, from where it sits behind the player's car."""
+    c = struct.unpack("<3f", proc.read(CAMERA, 12))
+    s = car.Car(proc, slot).read()
+    d = [c[j] - s["pos"][j] for j in range(3)]
+    along = sum(d[j] * s["fwd"][j] for j in range(3))
+    up = sum(d[j] * s["up"][j] for j in range(3))
+    if along > -12:
+        return "bumper"
+    if along > -23:
+        return "close"
+    return "low" if up < 9.5 else "chase"
+
+
+def set_view(proc, slot, want):
+    for _ in range(5):
+        if current_view(proc, slot) == want:
+            return True
+        win.tap("space")
+        time.sleep(0.8)
+    return current_view(proc, slot) == want
 
 
 def start_game():
@@ -78,8 +102,13 @@ def pick_race(track, car_name):
         win.game_click(x, y)
         time.sleep(1.5)
     click_until(270, 430, TITLE_SELECT_CAR)
-    click_until(400, CAR_ROWS[car_name], TITLE_CHARACTER)
-    click_until(400, 77, TITLE_TRANSMISSION)    # its first driver: picking the driver sets the car
+    click_until(355, CAR_ROWS[car_name], TITLE_CHARACTER)   # x on the name: "Orc" is short
+    # Its first driver: picking the driver sets the car. Most cars then ask
+    # for a transmission; the Supercar stays on its driver list.
+    win.game_click(355, 77)
+    time.sleep(1.5)
+    if car_name != "supercar" and abs((title_right() or 0) - TITLE_TRANSMISSION) > 3:
+        click_until(355, 77, TITLE_TRANSMISSION)
     for _ in range(2):
         win.game_click(480, 430)
         time.sleep(1.5)
@@ -183,18 +212,15 @@ def main():
     rec = Recorder(raw, wav)
     rec.start()
     proc = win.Proc(win.find_pid())
-    # The game keeps the last race's view, so count presses from it.
-    state = os.path.join(os.path.dirname(os.path.abspath(__file__)), "view.txt")
-    now = int(open(state).read()) if os.path.exists(state) else 0
-    for _ in range((VIEW_PRESSES[a.view] - now) % 4):
-        win.tap("space")
-        time.sleep(0.25)
-    open(state, "w").write(str(VIEW_PRESSES[a.view]))
+    # The game keeps the last view, so read it from the camera and step to the one asked for.
+    slot = a.slot if a.slot >= 0 else grid_size(proc) - 1
+    time.sleep(1.0)
+    if not set_view(proc, slot, a.view):
+        print("warning: could not confirm the", a.view, "view")
     go = wait_for_go(proc)
     if go is None:
         rec.stop()
         raise SystemExit("no green light")
-    slot = a.slot if a.slot >= 0 else grid_size(proc) - 1
     Bot(a.track, slot).run(a.seconds + 1)
     offset = rec.stop()
     screen = win.screen_size()
