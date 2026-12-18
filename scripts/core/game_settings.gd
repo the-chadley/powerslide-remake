@@ -147,13 +147,30 @@ static func ensure_loaded() -> void:
 	glass = _cfg.get_value("hud", "glass", glass)
 	mirror = _cfg.get_value("hud", "mirror", mirror)
 	pad_deadzone = _cfg.get_value("controls", "pad_deadzone", pad_deadzone)
+	if OS.has_feature("movie"):
+		_movie_settings()
 	_setup_buses()
 	_setup_actions()
 	apply_audio()
 
 
+## Recording with Movie Maker (tools/video/record_remake.ps1): full quality
+## and no FPS counter, whatever the player's own settings. --look=classic
+## turns every new visual off, for a like-for-like look at the original.
+static func _movie_settings() -> void:
+	var classic := OS.get_cmdline_user_args().has("--look=classic")
+	render_scale = 0
+	show_fps = false
+	lighting = 0 if classic else LIGHTING.size() - 1
+	track_detail = 0 if classic else 2
+	effects_quality = 0 if classic else 2
+	hd_cars = not classic
+
+
 static func save() -> void:
 	ensure_loaded()
+	if OS.has_feature("movie"):
+		return   # the recording's settings are not the player's
 	_cfg.set_value("game", "player_name", player_name)
 	_cfg.set_value("game", "transmission", transmission)
 	_cfg.set_value("game", "camera", camera)
@@ -297,7 +314,7 @@ static func apply_display(viewport: Viewport, force := false) -> void:
 		FpsCounter.attach(viewport, show_fps or OS.get_cmdline_user_args().has("--show-fps") \
 			or OS.get_cmdline_user_args().has("--fps-log"))
 	Engine.max_fps = FPS
-	if DisplayServer.get_name() == "headless" or (_display_applied and not force):
+	if DisplayServer.get_name() == "headless" or OS.has_feature("movie") or (_display_applied and not force):
 		return
 	_display_applied = true
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)

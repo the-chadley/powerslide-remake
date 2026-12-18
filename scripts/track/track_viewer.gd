@@ -606,7 +606,8 @@ func _build_grid() -> void:
 	_finish_handled = false
 	_final_results.clear()
 	results.visible = false
-	$UI/Panel.visible = not _from_menu
+	# Hidden when recording with Movie Maker (tools/video/record_remake.ps1).
+	$UI/Panel.visible = not _from_menu and not OS.has_feature("movie")
 	race_hud.setup(game, car_drivers[_player_index] if _player_index < car_drivers.size() else "frantic", car_drivers, _track_section)
 	race_hud.set_race(player, race)
 	var names: Array[String] = []
@@ -676,6 +677,8 @@ func _physics_process(_delta: float) -> void:
 	var t := _physics_steps / float(PhysicsWorld.STEP_HZ)
 	if not world.race_on and t >= _go_at:
 		world.start_race()
+		if OS.has_feature("movie"):
+			print("MOVIE_GO_FRAME=%d" % Engine.get_frames_drawn())   # record_remake.ps1 trims to this
 	if world.race_on and $UI/Panel.visible and not _menu_pinned:
 		$UI/Panel.visible = false
 	if player.ai != null:
