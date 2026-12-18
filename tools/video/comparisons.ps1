@@ -12,7 +12,11 @@
 param(
     [string] $OutDir = "$env:USERPROFILE\Videos\Powerslide",
     [double] $Seconds = 25,
-    [string[]] $Only = @()
+    [string[]] $Only = @(),
+    # Keep the 1998 clips already in -OutDir and redo only the remake side.
+    [switch] $RemakeOnly,
+    # Keep the remake clips already in -OutDir and redo only the 1998 side.
+    [switch] $OriginalOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -34,9 +38,17 @@ foreach ($s in $set) {
     if ($Only.Count -and $Only -notcontains $track) { continue }
     $base = Join-Path $OutDir "$track-$($car -replace ' ', '')-$view"
     try {
-        python "$here\ps98\run98.py" --track $track --car $car --view $view --seconds $Seconds --out "$base-1998.mp4"
-        if ($LASTEXITCODE -ne 0) { throw "1998 recording failed" }
-        & "$here\record_remake.ps1" -Track $track -Car $car -Camera $view -Seconds $Seconds -Out "$base-remake.mp4"
+        if (-not $RemakeOnly) {
+            python "$here\ps98\run98.py" --track $track --car $car --view $view --seconds $Seconds --out "$base-1998.mp4"
+            if ($LASTEXITCODE -ne 0) { throw "1998 recording failed" }
+        }
+        if (-not $OriginalOnly) {
+            # The 1998 game fullscreen on the same screen makes Godot's movie
+            # zoomed in and soft, so close it first.
+            Get-Process powerslide -ErrorAction SilentlyContinue | Stop-Process
+            Start-Sleep 2
+            & "$here\record_remake.ps1" -Track $track -Car $car -Camera $view -Seconds $Seconds -Out "$base-remake.mp4"
+        }
         $viewName = @{ chase = "chase camera"; bumper = "in the car"; close = "close camera"; low = "low camera" }[$view]
         & "$here\compare.ps1" -Original "$base-1998.mp4" -Remake "$base-remake.mp4" -Duration ($Seconds + 3) `
             -Layout native -Audio mix -Title "$name  -  $carName  -  $viewName" -Out "$base-compare.mp4" *> $null

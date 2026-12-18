@@ -46,15 +46,42 @@ def start_game():
     time.sleep(3)
 
 
+# Right edge of each shell screen's white title, to check where we are.
+TITLE_SELECT_CAR, TITLE_CHARACTER, TITLE_TRANSMISSION = 444, 521, 561
+
+
+def title_right():
+    import numpy as np
+    w, h, px = win.grab_rgb()
+    if (w, h) != (640, 480):
+        return None
+    a = np.frombuffer(px, np.uint8)[: w * h * 3].reshape(h, w, 3)[6:34, 320:640]
+    cols = np.nonzero((a.min(axis=2) > 200).any(axis=0))[0]
+    return 320 + int(cols.max()) if len(cols) else None
+
+
+def click_until(x, y, title, tries=4):
+    """Click (x, y) until the screen with that title shows; a missed click
+    used to leave the last race's car selected."""
+    for _ in range(tries):
+        win.game_click(x, y)
+        time.sleep(1.5)
+        if abs((title_right() or 0) - title) <= 3:
+            return
+    raise SystemExit("menu click at %d,%d did not reach the expected screen" % (x, y))
+
+
 def pick_race(track, car_name):
     win.focus_game()
     time.sleep(0.5)
-    steps = [(55, 430), (400, 117), (365, 186), (167, 430), (400, TRACK_ROWS[track]),
-             (270, 430), (400, CAR_ROWS[car_name]),
-             (400, 77),              # its first driver: picking the driver sets the car
-             (480, 430), (480, 430)]
-    for x, y in steps:
+    for x, y in [(55, 430), (400, 117), (365, 186), (167, 430), (400, TRACK_ROWS[track])]:
         win.game_click(x, y)
+        time.sleep(1.5)
+    click_until(270, 430, TITLE_SELECT_CAR)
+    click_until(400, CAR_ROWS[car_name], TITLE_CHARACTER)
+    click_until(400, 77, TITLE_TRANSMISSION)    # its first driver: picking the driver sets the car
+    for _ in range(2):
+        win.game_click(480, 430)
         time.sleep(1.5)
 
 
