@@ -75,6 +75,8 @@ var _auto_steer := ""
 var _wait_seconds := 0.0
 var _laps_override := 0
 var _autopilot := false
+## --replay=<file>: every car follows a race logged from the 1998 game.
+var _replay: RaceReplay
 ## Started from the front end (scripts/menu): no debug menu, Esc and the
 ## results lead back to the menus.
 var _from_menu := false
@@ -222,6 +224,8 @@ func _ready() -> void:
 			_fox_minutes = float(arg.trim_prefix("--fox="))
 		elif arg == "--autopilot":
 			_autopilot = true
+		elif arg.begins_with("--replay="):
+			_replay = RaceReplay.load_file(arg.trim_prefix("--replay="))
 		elif arg.begins_with("--difficulty="):
 			_difficulty = arg.trim_prefix("--difficulty=").to_lower()
 		elif arg.begins_with("--cars="):
@@ -526,7 +530,8 @@ func _build_grid() -> void:
 			_net_names.append(GameSettings.player_name)
 	elif not solo:
 		for e in RaceLineup.build(game, _difficulty, player_entry[1]):
-			if lineup.size() >= grid.size() - 1 or (fox_mode and lineup.size() >= FOX_OPPONENTS):
+			if lineup.size() >= grid.size() - 1 or (fox_mode and lineup.size() >= FOX_OPPONENTS) \
+					or (_replay and lineup.size() >= _replay.cars - 1):
 				break
 			var ci := _index_of(cars, "name", e.car)
 			if ci >= 0:
@@ -623,7 +628,9 @@ func _build_grid() -> void:
 		car_drivers[me] if me >= 0 and me < car_drivers.size() else "",
 		map_brain.line_pos if map_brain else PackedVector3Array())
 	cockpit_hud.setup(modern_hud, _player_folder, Color(0.5, 0.52, 0.6) if lighting._info.get("night", false) or lighting._info.get("enclosed", false) else Color.WHITE)
-	if _autopilot:
+	if _replay:
+		_replay.attach(world.vehicles)
+	elif _autopilot:
 		_give_player_to_ai()
 	if _drive_seconds > 0.0:
 		world.start_race()
@@ -674,6 +681,8 @@ func _physics_process(_delta: float) -> void:
 		return
 	for i: int in _net_cars:
 		(_net_cars[i] as NetCar).apply(world.after_start)
+	if _replay and world.race_on:
+		_replay.apply(world.after_start)
 	var t := _physics_steps / float(PhysicsWorld.STEP_HZ)
 	if not world.race_on and t >= _go_at:
 		world.start_race()

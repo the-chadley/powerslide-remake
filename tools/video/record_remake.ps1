@@ -26,6 +26,9 @@ param(
     [ValidateSet("easy", "medium", "hard", "insane")] [string] $Difficulty = "hard",
     [ValidateSet("new", "classic")] [string] $Look = "new",
     # Clip length after the green light, and how much of the countdown to keep before it.
+    # A race logged from the 1998 game (tools/video/ps98/run98.py writes
+    # <clip>.replay.json): every car follows it instead of racing.
+    [string] $Replay = "",
     [double] $Seconds = 30,
     [double] $Lead = 3,
     [Parameter(Mandatory)] [string] $Out
@@ -39,7 +42,7 @@ if (-not $godot) { $godot = (Get-Command godot -ErrorAction Stop).Source }
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("ps-movie-" + [guid]::NewGuid().ToString("N") + ".avi")
 # Loading takes a few seconds of frames too; the clip is trimmed afterwards.
 $frames = [int](($Seconds + $Lead + 20) * 60)
-$gameArgs = @("--track=$Track", "--autopilot", "--camera=$Camera", "--hud=$Hud", "--difficulty=$Difficulty", "--look=$Look")
+$gameArgs = @("--track=$Track", ($(if ($Replay) { "--replay=$((Resolve-Path $Replay).Path)" } else { "--autopilot" })), "--camera=$Camera", "--hud=$Hud", "--difficulty=$Difficulty", "--look=$Look")
 if ($Car) { $gameArgs += "--car=$Car" }
 if ($Skin) { $gameArgs += "--skin=$Skin" }
 

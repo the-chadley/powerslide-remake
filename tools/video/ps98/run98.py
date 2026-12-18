@@ -17,6 +17,7 @@ import time
 import car
 import win
 from bot import Bot
+from race_log import RaceLog
 from record import Recorder
 
 GAME_DIR = r"C:\Steam\steamapps\common\Powerslide"
@@ -217,12 +218,17 @@ def main():
     time.sleep(1.0)
     if not set_view(proc, slot, a.view):
         print("warning: could not confirm the", a.view, "view")
+    log = RaceLog(proc, slot + 1 if a.slot < 0 else grid_size(proc))
+    log.start()
     go = wait_for_go(proc)
     if go is None:
         rec.stop()
         raise SystemExit("no green light")
     Bot(a.track, slot).run(a.seconds + 1)
     offset = rec.stop()
+    log.stop()
+    # Every car's path, for the remake to replay (record_remake.ps1 -Replay).
+    log.save(os.path.splitext(a.out)[0] + ".replay.json", track=a.track, car=a.car, view=a.view, player=slot)
     screen = win.screen_size()
     leave_race()
 
