@@ -11,7 +11,7 @@
   tools/video/ps98/export_lines.gd.
 #>
 param(
-    [string] $OutDir = "$env:USERPROFILE\Videos\Powerslide",
+    [string] $OutDir = (Join-Path $PSScriptRoot "..\..\videos"),
     [double] $Seconds = 25,
     [string[]] $Only = @(),
     # Keep the 1998 clips already in -OutDir and redo only the remake side.
