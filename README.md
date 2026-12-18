@@ -16,6 +16,17 @@ The same spots in the 1998 game and in the remake.
 
 The 1998 pictures are from [IGN's Powerslide video](https://www.youtube.com/watch?v=_HaVa1Se2Yk).
 
+### Videos
+
+The same race in both, side by side: the 1998 game on the left and the remake on the right, on the same track, car and camera. Click one to watch it on YouTube, or watch them all in the [playlist](https://www.youtube.com/playlist?list=PLVmW3r4z9j2A).
+
+| | |
+|---|---|
+| [![Sandblaster, Warthog](https://img.youtube.com/vi/SYXWOCFOftI/hqdefault.jpg)](https://www.youtube.com/watch?v=SYXWOCFOftI)<br>Sandblaster, Warthog | [![Speedway, Sabre](https://img.youtube.com/vi/9K4o0nU1mbY/hqdefault.jpg)](https://www.youtube.com/watch?v=9K4o0nU1mbY)<br>Speedway, Sabre |
+| [![The Dam, Big Heaver](https://img.youtube.com/vi/aSqzD6B8G7k/hqdefault.jpg)](https://www.youtube.com/watch?v=aSqzD6B8G7k)<br>The Dam, Big Heaver | [![Devil's Elbow, Orc](https://img.youtube.com/vi/5Y7UWXvzTsg/hqdefault.jpg)](https://www.youtube.com/watch?v=5Y7UWXvzTsg)<br>Devil's Elbow, Orc |
+| [![Mineshafted, Skeeto](https://img.youtube.com/vi/2E9YdSdPjic/hqdefault.jpg)](https://www.youtube.com/watch?v=2E9YdSdPjic)<br>Mineshafted, Skeeto | [![The Freezer, Pickup](https://img.youtube.com/vi/hJuBYFpR2FE/hqdefault.jpg)](https://www.youtube.com/watch?v=hJuBYFpR2FE)<br>The Freezer, Pickup |
+| [![Urban Brawl, Supercar](https://img.youtube.com/vi/ARKi-R7FOZI/hqdefault.jpg)](https://www.youtube.com/watch?v=ARKi-R7FOZI)<br>Urban Brawl, Supercar | [![Nutopia, Sabre](https://img.youtube.com/vi/BKWxCYogKbo/hqdefault.jpg)](https://www.youtube.com/watch?v=BKWxCYogKbo)<br>Nutopia, Sabre |
+
 ## What's new
 
 - Rebuilt cars and sharper track textures
